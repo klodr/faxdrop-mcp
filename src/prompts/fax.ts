@@ -59,7 +59,7 @@ const FaxHistorySummaryArgs = {
     .string()
     .min(1)
     .refine((s) => parseFaxIds(s).length > 0, {
-      message: "faxIds must contain at least one non-empty FaxDrop ID",
+      error: "faxIds must contain at least one non-empty FaxDrop ID",
     })
     .describe(
       "Comma-separated list of FaxDrop IDs to summarize (e.g. `fax_abc,fax_def,fax_ghi`). Each is polled via faxdrop_get_fax_status.",
