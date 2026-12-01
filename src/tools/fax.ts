@@ -20,7 +20,7 @@ import { EMAIL, FAX_NUMBER } from "../schemas.js";
 const SENDER_PHONE = z
   .string()
   .refine(isValidE164, {
-    error: "Must be a valid international (E.164) phone number, e.g. +13155550123",
+    error: "Must be a valid international (E.164) phone number: + then country code and number",
   })
   .describe("Sender callback number shown on the cover page (E.164 format).");
 
