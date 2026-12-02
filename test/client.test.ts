@@ -344,7 +344,7 @@ describe('FaxDropClient — redirect: "manual" SSRF gate', () => {
       statusText: "Found",
       body: "",
     });
-    const SECRET_KEY = "fd_live_secret_NEVERLEAK_12345";
+    const SECRET_KEY = "fd_live_secret_NEVERLEAK_12345"; // gitleaks:allow — fake key: the test checks it does not leak on redirect
     const client = new FaxDropClient({ apiKey: SECRET_KEY });
     let caught: FaxDropError | undefined;
     try {
