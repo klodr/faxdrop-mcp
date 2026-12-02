@@ -30,7 +30,7 @@ export interface SendFaxArgs {
   */
   mimeType: string;
   /**
-  Recipient fax number in international format (e.g. "+12125551234").
+  Recipient fax number in international format (leading "+", then country code and number).
   */
   recipientNumber: string;
   /**

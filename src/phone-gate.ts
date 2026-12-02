@@ -39,8 +39,8 @@ import type { CountryCode, PhoneNumberType } from "libphonenumber-js/max";
 Cheap format-only check (no type/country/gate). Useful for fields like
 senderPhone that are printed on the cover page but not subject to the
 3-layer recipient gate. libphonenumber's per-country plan tables make
-this stricter than a generic E.164 regex (which would accept e.g.
-+12000000000, structurally valid but not a real number).
+this stricter than a generic E.164 regex (which would accept a structurally valid but
+unassigned number).
 */
 export function isValidE164(input: string): boolean {
   return isValidPhoneNumber(input);
