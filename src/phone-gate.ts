@@ -1,23 +1,23 @@
 /**
- * Phone-number gate: 3 successive blocking layers
- *
- *   1. TYPE     — number must be one of ALLOWED_TYPES (env override).
- *   2. COUNTRY  — number's country must be in ALLOWED_COUNTRIES (env override).
- *   3. GATE     — per-number policy:
- *        open    — every number that passed 1+2 is allowed.
- *        pairing — only numbers in paired.json are allowed; new numbers can
- *                  be added at runtime via faxdrop_pair_number (still
- *                  subject to layers 1+2 — no bypass).
- *        closed  — only numbers in paired.json are allowed; runtime pairing
- *                  is disabled (paired.json is edited out-of-band only).
- *
- * Layers 1 and 2 are immutable at runtime — no approval mechanism, no
- * environment override per call. The set of acceptable types/countries
- * is fixed at process start by env vars.
- *
- * Default values match the typical US/CA fax use case (the only Mercury
- * customers FaxDrop currently serves) plus US territories.
- */
+Phone-number gate: 3 successive blocking layers
+
+  1. TYPE     — number must be one of ALLOWED_TYPES (env override).
+  2. COUNTRY  — number's country must be in ALLOWED_COUNTRIES (env override).
+  3. GATE     — per-number policy:
+       open    — every number that passed 1+2 is allowed.
+       pairing — only numbers in paired.json are allowed; new numbers can
+                 be added at runtime via faxdrop_pair_number (still
+                 subject to layers 1+2 — no bypass).
+       closed  — only numbers in paired.json are allowed; runtime pairing
+                 is disabled (paired.json is edited out-of-band only).
+
+Layers 1 and 2 are immutable at runtime — no approval mechanism, no
+environment override per call. The set of acceptable types/countries
+is fixed at process start by env vars.
+
+Default values match the typical US/CA fax use case (the only Mercury
+customers FaxDrop currently serves) plus US territories.
+*/
 
 import { randomUUID } from "node:crypto";
 import {
@@ -36,12 +36,12 @@ import { isValidPhoneNumber, parsePhoneNumber } from "libphonenumber-js/max";
 import type { CountryCode, PhoneNumberType } from "libphonenumber-js/max";
 
 /**
- * Cheap format-only check (no type/country/gate). Useful for fields like
- * senderPhone that are printed on the cover page but not subject to the
- * 3-layer recipient gate. libphonenumber's per-country plan tables make
- * this stricter than a generic E.164 regex (which would accept e.g.
- * +12000000000, structurally valid but not a real number).
- */
+Cheap format-only check (no type/country/gate). Useful for fields like
+senderPhone that are printed on the cover page but not subject to the
+3-layer recipient gate. libphonenumber's per-country plan tables make
+this stricter than a generic E.164 regex (which would accept a structurally valid but
+unassigned number).
+*/
 export function isValidE164(input: string): boolean {
   return isValidPhoneNumber(input);
 }
@@ -129,9 +129,9 @@ export interface GateFail {
 export type GateResult = GateOk | GateFail;
 
 /**
- * Run layers 1 (TYPE) and 2 (COUNTRY) on the input number. Does NOT consult
- * paired.json — caller must call checkGate() separately for layer 3.
- */
+Run layers 1 (TYPE) and 2 (COUNTRY) on the input number. Does NOT consult
+paired.json — caller must call checkGate() separately for layer 3.
+*/
 export function validateTypeAndCountry(input: string): GateResult {
   let phone;
   try {
@@ -205,40 +205,44 @@ function getPairedFile(): string {
   return join(getStateDirectory(), "paired.json");
 }
 
-let pairedCache: Set<string> | null = null;
-// Distinguishes "loaded as empty" from "load failed" (EACCES/EIO). When the
-// load failed we MUST refuse to write — otherwise pairNumber would persist
-// just the in-process additions and silently wipe any prior content on disk.
-let pairedLoaded = false;
+const pairedState: { cache: Set<string> | null; isLoaded: boolean } = {
+  cache: null,
+  // Distinguishes "loaded as empty" from "load failed" (see comment below).
+  isLoaded: false,
+};
+// `isLoaded` distinguishes "loaded as empty" from "load failed" (EACCES/EIO).
+// When the load failed we MUST refuse to write — otherwise pairNumber would
+// persist just the in-process additions and silently wipe any prior content
+// on disk.
 
 function loadPaired(): Set<string> {
-  if (pairedCache) return pairedCache;
+  if (pairedState.cache) return pairedState.cache;
   const file = getPairedFile();
   try {
     const raw = readFileSync(file, "utf8");
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) {
-      pairedCache = new Set(parsed);
-      pairedLoaded = true;
-      return pairedCache;
+      pairedState.cache = new Set(parsed);
+      pairedState.isLoaded = true;
+      return pairedState.cache;
     }
     console.error(`[phone-gate] paired.json has unexpected shape; ignoring.`);
     // Treat malformed-but-readable file as empty + loaded — re-writing it is
     // the recovery path (the user can inspect the prior file via .tmp/backup
     // if they care).
-    pairedLoaded = true;
+    pairedState.isLoaded = true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") {
       // No file yet — empty, loaded, safe to write.
-      pairedLoaded = true;
+      pairedState.isLoaded = true;
     } else {
       console.error(`[phone-gate] failed to read ${file}: ${(error as Error).message}`);
-      pairedLoaded = false;
+      pairedState.isLoaded = false;
     }
   }
-  pairedCache = new Set<string>();
-  return pairedCache;
+  pairedState.cache = new Set<string>();
+  return pairedState.cache;
 }
 
 export function isPaired(e164: string): boolean {
@@ -246,18 +250,18 @@ export function isPaired(e164: string): boolean {
 }
 
 /**
- * Sleep `ms` milliseconds without burning a CPU and without yielding the
- * event loop. Backed by `Atomics.wait` on a 1-slot Int32Array — the
- * standard "synchronous sleep" pattern in Node, used because pairNumber's
- * caller chain is sync (the wrapping handler is async, but `pairNumber`
- * itself is invoked from a sync codepath inside the tool).
- *
- * The previous busy-wait pinned 100% of one core for the whole 25 ms
- * quantum and could iterate ~120 times under the 3 s timeout — visible
- * as a CPU spike in concurrent-MCP scenarios. Atomics.wait blocks the
- * thread cheaply (the kernel parks it) and returns "timed-out" exactly
- * `ms` later.
- */
+Sleep `ms` milliseconds without burning a CPU and without yielding the
+event loop. Backed by `Atomics.wait` on a 1-slot Int32Array — the
+standard "synchronous sleep" pattern in Node, used because pairNumber's
+caller chain is sync (the wrapping handler is async, but `pairNumber`
+itself is invoked from a sync codepath inside the tool).
+
+The previous busy-wait pinned 100% of one core for the whole 25 ms
+quantum and could iterate ~120 times under the 3 s timeout — visible
+as a CPU spike in concurrent-MCP scenarios. Atomics.wait blocks the
+thread cheaply (the kernel parks it) and returns "timed-out" exactly
+`ms` later.
+*/
 const SLEEP_BUF = new SharedArrayBuffer(4);
 const SLEEP_VIEW = new Int32Array(SLEEP_BUF);
 function sleepSync(ms: number): void {
@@ -267,12 +271,12 @@ function sleepSync(ms: number): void {
 }
 
 /**
- * Acquire an exclusive lock on `lockPath` via O_EXCL+O_CREAT. Sleeps
- * between retries with `Atomics.wait` (no CPU pin) plus a small jitter
- * so multiple contending processes don't synchronise on the same wake
- * tick. Stale locks older than `staleMs` are reclaimed (covers a process
- * that crashed mid-write without releasing).
- */
+Acquire an exclusive lock on `lockPath` via O_EXCL+O_CREAT. Sleeps
+between retries with `Atomics.wait` (no CPU pin) plus a small jitter
+so multiple contending processes don't synchronise on the same wake
+tick. Stale locks older than `staleMs` are reclaimed (covers a process
+that crashed mid-write without releasing).
+*/
 function acquireLock(lockPath: string, timeoutMs = 3000, staleMs = 30_000): number {
   const start = Date.now();
   for (;;) {
@@ -289,7 +293,9 @@ function acquireLock(lockPath: string, timeoutMs = 3000, staleMs = 30_000): numb
           continue;
         }
       } catch {
-        /* race: another process released between stat and unlink — retry */
+        /*
+        race: another process released between stat and unlink — retry
+        */
       }
       if (Date.now() - start > timeoutMs) {
         throw new Error(
@@ -311,35 +317,47 @@ function releaseLock(lockPath: string, fd: number): void {
   try {
     closeSync(fd);
   } catch {
-    /* already closed */
+    /*
+    already closed
+    */
   }
   try {
     unlinkSync(lockPath);
   } catch {
-    /* already removed */
+    /*
+    already removed
+    */
   }
 }
 
+// Same order as the default `Array#sort`: UTF-16 code units, not locale rules.
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 /**
- * Add a number to paired.json (mode 0o600, atomic via rename).
- * Caller must have already passed validateTypeAndCountry — this function
- * does NOT re-validate (no bypass-by-pair).
- *
- * Cross-process safe: takes an O_EXCL lock on `paired.json.lock`, then
- * re-reads the on-disk state under the lock (so a second MCP that paired
- * a different number between our loadPaired() and the rename does NOT
- * get clobbered), unions, writes, renames, releases.
- */
+Add a number to paired.json (mode 0o600, atomic via rename).
+Caller must have already passed validateTypeAndCountry — this function
+does NOT re-validate (no bypass-by-pair).
+
+Cross-process safe: takes an O_EXCL lock on `paired.json.lock`, then
+re-reads the on-disk state under the lock (so a second MCP that paired
+a different number between our loadPaired() and the rename does NOT
+get clobbered), unions, writes, renames, releases.
+*/
 export function pairNumber(e164: string): void {
-  const set = loadPaired();
-  if (!pairedLoaded) {
+  // `isPaired` loads the cache; a failed load leaves it empty, so it cannot
+  // short-circuit before the `isLoaded` guard below.
+  if (isPaired(e164)) return;
+  if (!pairedState.isLoaded) {
     // Load failed (e.g. EACCES) — refuse to write, otherwise we'd clobber
     // prior content with just `[e164]`. Surface the failure to the caller.
     throw new Error(
       `Cannot pair ${e164}: paired.json could not be read (see earlier error). Refusing to overwrite.`,
     );
   }
-  if (set.has(e164)) return;
+  const set = loadPaired();
 
   const file = getPairedFile();
   // mkdir mode 0o700 so the dir itself is owner-only.
@@ -365,9 +383,9 @@ export function pairNumber(e164: string): void {
     // otherwise the in-memory allow-list would diverge from disk on failure).
     const next = new Set<string>([...onDisk, ...set, e164]);
     const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-    writeFileSync(tmp, JSON.stringify([...next].toSorted()), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify([...next].toSorted(compareCodeUnits)), { mode: 0o600 });
     renameSync(tmp, file);
-    pairedCache = next;
+    pairedState.cache = next;
   } finally {
     releaseLock(lockPath, lockFd);
   }
@@ -379,13 +397,12 @@ export interface GatePass {
 export type GateCheck = GatePass | GateFail;
 
 /**
- * Layer 3: per-number gate. Caller must have already passed
- * validateTypeAndCountry(); this only checks the per-number policy.
- */
+Layer 3: per-number gate. Caller must have already passed
+validateTypeAndCountry(); this only checks the per-number policy.
+*/
 export function checkGate(e164: string): GateCheck {
   const mode = getMode();
-  if (mode === "open") return { ok: true };
-  if (isPaired(e164)) return { ok: true };
+  if (mode === "open" || isPaired(e164)) return { ok: true };
   if (mode === "pairing") {
     return {
       ok: false,
@@ -408,20 +425,21 @@ export function checkGate(e164: string): GateCheck {
 }
 
 /**
- * Run all 3 layers (TYPE, COUNTRY, GATE) in order. Returns the first
- * failure or, on full pass, the parsed metadata. Convenience wrapper
- * around validateTypeAndCountry + checkGate.
- */
+Run all 3 layers (TYPE, COUNTRY, GATE) in order. Returns the first
+failure or, on full pass, the parsed metadata. Convenience wrapper
+around validateTypeAndCountry + checkGate.
+*/
 export function validateAll(input: string): GateResult {
   const tac = validateTypeAndCountry(input);
   if (!tac.ok) return tac;
   const gate = checkGate(tac.e164);
-  if (!gate.ok) return gate;
-  return tac;
+  return gate.ok ? tac : gate;
 }
 
-/** Test-only: reset the in-memory cache. */
+/**
+Test-only: reset the in-memory cache.
+*/
 export function _resetPairedCache(): void {
-  pairedCache = null;
-  pairedLoaded = false;
+  pairedState.cache = null;
+  pairedState.isLoaded = false;
 }

@@ -19,37 +19,41 @@ export const FAXDROP_HOSTS = ["www.faxdrop.com"] as const;
 
 export interface ServerOptions {
   apiKey: string;
-  /** Override the FaxDrop API base URL (e.g. for a self-hosted proxy). */
+  /**
+  Override the FaxDrop API base URL (e.g. for a self-hosted proxy).
+  */
   baseUrl?: string;
-  /** Custom logger for startup messages. Defaults to console.error. */
+  /**
+  Custom logger for startup messages. Defaults to console.error.
+  */
   log?: (msg: string) => void;
 }
 
 /**
- * Validate an operator-supplied `FAXDROP_API_BASE_URL` (or the
- * `baseUrl` createServer option). The bearer API key + every fax payload
- * + every recipient number is sent to this URL — bypassing the validation
- * means an attacker who tampered with the launcher env (or a misconfigured
- * operator) can exfiltrate the full trust radius in cleartext by pointing
- * this at `http://attacker.example`.
- *
- * Rules:
- *
- *   - HTTPS required (rejects http, file, data, ftp, etc.).
- *   - RFC 6761 `.localhost` namespace blocked (covers `localhost`,
- *     `localhost.`, `foo.localhost`, `foo.localhost.`).
- *   - IP-literal classification delegated to `ipaddr.js` — accept only
- *     the `unicast` range. Rejects loopback, RFC 1918 private,
- *     RFC 3927 link-local, RFC 6598 carrier-grade NAT,
- *     RFC 2544 benchmarking, RFC 5737 documentation, multicast,
- *     IPv6 ULA, IPv6 link-local, and any other reserved range
- *     without us having to maintain a hand-rolled CIDR list. This
- *     mirrors the same `ipaddr.js`-based validator used by
- *     `klodr/mercury-invoicing-mcp` for `MERCURY_API_BASE_URL`.
- *
- * Throws on rejection — the server fails fast at startup rather than
- * silently routing to an attacker-controlled host.
- */
+Validate an operator-supplied `FAXDROP_API_BASE_URL` (or the
+`baseUrl` createServer option). The bearer API key + every fax payload
++ every recipient number is sent to this URL — bypassing the validation
+means an attacker who tampered with the launcher env (or a misconfigured
+operator) can exfiltrate the full trust radius in cleartext by pointing
+this at `http://attacker.example`.
+
+Rules:
+
+  - HTTPS required (rejects http, file, data, ftp, etc.).
+  - RFC 6761 `.localhost` namespace blocked (covers `localhost`,
+    `localhost.`, `foo.localhost`, `foo.localhost.`).
+  - IP-literal classification delegated to `ipaddr.js` — accept only
+    the `unicast` range. Rejects loopback, RFC 1918 private,
+    RFC 3927 link-local, RFC 6598 carrier-grade NAT,
+    RFC 2544 benchmarking, RFC 5737 documentation, multicast,
+    IPv6 ULA, IPv6 link-local, and any other reserved range
+    without us having to maintain a hand-rolled CIDR list. This
+    mirrors the same `ipaddr.js`-based validator used by
+    `klodr/mercury-invoicing-mcp` for `MERCURY_API_BASE_URL`.
+
+Throws on rejection — the server fails fast at startup rather than
+silently routing to an attacker-controlled host.
+*/
 export function validateBaseUrl(raw: string): void {
   let parsed: URL;
   try {
@@ -122,28 +126,30 @@ export function validateBaseUrl(raw: string): void {
   // `FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST=true`, which surfaces a loud
   // stderr warning so the deviation is visible at boot.
   const isFaxDropHost = (FAXDROP_HOSTS as readonly string[]).includes(host);
-  if (!isFaxDropHost) {
-    if (process.env.FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST !== "true") {
-      throw new Error(
-        `FAXDROP_API_BASE_URL=${host} is not a FaxDrop hostname. Set FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST=true to opt in to a custom proxy / observability shim — be aware the bearer API key + every fax payload will be sent to that host.`,
-      );
-    }
-    console.error(
-      `[validateBaseUrl] WARNING: FAXDROP_API_BASE_URL points at a non-FaxDrop host (${host}). Bearer API key + every fax payload will be sent there. Opted in via FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST=true.`,
+  if (isFaxDropHost) {
+    return;
+  }
+
+  if (process.env.FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST !== "true") {
+    throw new Error(
+      `FAXDROP_API_BASE_URL=${host} is not a FaxDrop hostname. Set FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST=true to opt in to a custom proxy / observability shim — be aware the bearer API key + every fax payload will be sent to that host.`,
     );
   }
+  console.error(
+    `[validateBaseUrl] WARNING: FAXDROP_API_BASE_URL points at a non-FaxDrop host (${host}). Bearer API key + every fax payload will be sent there. Opted in via FAXDROP_MCP_ALLOW_NON_FAXDROP_HOST=true.`,
+  );
 }
 
 /**
- * Build a fully wired MCP server: FaxDrop client + middleware-wrapped tools.
- * Does NOT connect to any transport — the caller decides (stdio for production,
- * InMemoryTransport for tests).
- *
- * Validates a supplied base URL and `MCP_TRUSTED_CIDRS` before constructing
- * the server; validation errors propagate to the caller. Startup messages
- * report a base URL override and the number of trusted ranges through
- * `opts.log` (console.error by default); errors from that logger propagate.
- */
+Build a fully wired MCP server: FaxDrop client + middleware-wrapped tools.
+Does NOT connect to any transport — the caller decides (stdio for production,
+InMemoryTransport for tests).
+
+Validates a supplied base URL and `MCP_TRUSTED_CIDRS` before constructing
+the server; validation errors propagate to the caller. Startup messages
+report a base URL override and the number of trusted ranges through
+`opts.log` (console.error by default); errors from that logger propagate.
+*/
 export function createServer(opts: ServerOptions): McpServer {
   const log =
     opts.log ??

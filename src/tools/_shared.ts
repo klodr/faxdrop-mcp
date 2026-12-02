@@ -8,10 +8,9 @@ function asStructured(data: unknown): Record<string, unknown> {
   // structuredContent must be a JSON object (per MCP spec). Wrap primitives
   // and arrays in `{ value: ... }` so the field is always present and the
   // shape is consistent.
-  if (data && typeof data === "object" && !Array.isArray(data)) {
-    return data as Record<string, unknown>;
-  }
-  return { value: data };
+  return data && typeof data === "object" && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : { value: data };
 }
 
 // JSON.stringify(undefined) returns undefined (not a string) — sanitizeForLlm

@@ -6,25 +6,25 @@ import { z } from "zod";
 import { EMAIL, FAX_NUMBER, parseFaxIds } from "../schemas.js";
 
 /**
- * Two user-facing slash commands exposed through MCP's prompt API
- * (https://modelcontextprotocol.io/specification/2025-11-25/server/prompts).
- *
- * Prompts are user-controlled: clients like Claude Desktop surface them
- * as slash commands so a human explicitly picks them before the LLM
- * runs the corresponding tool chain. The prompt body below is the
- * template the LLM sees at invocation time — it deliberately names the
- * `faxdrop_*` tools and describes the polling strategy so the model
- * does not re-discover them.
- */
+Two user-facing slash commands exposed through MCP's prompt API
+(https://modelcontextprotocol.io/specification/2025-11-25/server/prompts).
+
+Prompts are user-controlled: clients like Claude Desktop surface them
+as slash commands so a human explicitly picks them before the LLM
+runs the corresponding tool chain. The prompt body below is the
+template the LLM sees at invocation time — it deliberately names the
+`faxdrop_*` tools and describes the polling strategy so the model
+does not re-discover them.
+*/
 
 /**
- * `/send-letter-fax` — send a document already placed in the outbox to a fax number.
- *
- * Arg names and shape mirror `faxdrop_send_fax` exactly so the LLM
- * doesn't have to translate. The upstream tool rejects files outside
- * the outbox (`FAXDROP_MCP_WORK_DIR` or `~/FaxOutbox/`), so the prompt
- * hint explicitly tells the model to verify placement before sending.
- */
+`/send-letter-fax` — send a document already placed in the outbox to a fax number.
+
+Arg names and shape mirror `faxdrop_send_fax` exactly so the LLM
+doesn't have to translate. The upstream tool rejects files outside
+the outbox (`FAXDROP_MCP_WORK_DIR` or `~/FaxOutbox/`), so the prompt
+hint explicitly tells the model to verify placement before sending.
+*/
 const SendLetterFaxArgs = {
   filePath: z
     .string()
@@ -49,11 +49,11 @@ const SendLetterFaxArgs = {
 };
 
 /**
- * `/fax-history-summary` — summarize recent fax statuses.
- *
- * Schema uses a strict refinement so `","` or `"  "` don't pass as
- * "valid but empty" and leave the LLM with nothing to iterate.
- */
+`/fax-history-summary` — summarize recent fax statuses.
+
+Schema uses a strict refinement so `","` or `"  "` don't pass as
+"valid but empty" and leave the LLM with nothing to iterate.
+*/
 const FaxHistorySummaryArgs = {
   faxIds: z
     .string()
@@ -93,7 +93,7 @@ export function registerFaxPrompts(server: McpServer): void {
               // applied under the `includeCover` gate). If the caller gave
               // us a note, we also force includeCover so the note actually
               // renders.
-              (coverNote ? `  - includeCover: true\n` + `  - coverNote: "${coverNote}"\n` : "") +
+              (coverNote ? `  - includeCover: true\n  - coverNote: "${coverNote}"\n` : "") +
               `\nBefore calling: confirm the file lives inside the outbox ` +
               `(\`FAXDROP_MCP_WORK_DIR\` or \`~/FaxOutbox/\`). Files outside the ` +
               `outbox are rejected by the tool for safety — if the user referenced ` +
