@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.4](https://github.com/klodr/faxdrop-mcp/compare/v0.12.3...v0.12.4) (2026-12-02)
+
+
+### Changed
+
+* **deps:** bump eslint-plugin-unicorn from 64.0.0 to 80.0.0 ([#328](https://github.com/klodr/faxdrop-mcp/issues/328)) ([b181152](https://github.com/klodr/faxdrop-mcp/commit/b18115273c7794ccec89a71f0c2e2b7650c7e9f7))
+
 ## [0.12.3](https://github.com/klodr/faxdrop-mcp/compare/v0.12.2...v0.12.3) (2026-12-01)
 
 
