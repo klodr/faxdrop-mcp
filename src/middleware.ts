@@ -1,10 +1,10 @@
 /**
- * MCP middleware: dry-run, audit log, FaxDrop error mapping.
- *
- * Rate limiting is intentionally NOT done here — FaxDrop publishes its own
- * limits (10/min, 100/h, 500/day with X-RateLimit-* headers) and returns
- * 429 with retry_after, which we surface back to the caller below.
- */
+MCP middleware: dry-run, audit log, FaxDrop error mapping.
+
+Rate limiting is intentionally NOT done here — FaxDrop publishes its own
+limits (10/min, 100/h, 500/day with X-RateLimit-* headers) and returns
+429 with retry_after, which we surface back to the caller below.
+*/
 
 import { appendFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -12,14 +12,14 @@ import { FaxDropError } from "./client.js";
 import { sanitizeForLlm } from "./sanitize.js";
 
 /**
- * Tools that mutate state outside the in-memory tool handler (sending a
- * fax over the wire OR persisting trust expansion to disk). Read-only
- * tools bypass dry-run + audit log.
- *
- * `faxdrop_pair_number` writes to paired.json — exactly the kind of trust
- * expansion you want recorded in the audit log, and that you want
- * dry-run-friendly during setup.
- */
+Tools that mutate state outside the in-memory tool handler (sending a
+fax over the wire OR persisting trust expansion to disk). Read-only
+tools bypass dry-run + audit log.
+
+`faxdrop_pair_number` writes to paired.json — exactly the kind of trust
+expansion you want recorded in the audit log, and that you want
+dry-run-friendly during setup.
+*/
 const WRITE_TOOLS = new Set<string>(["faxdrop_send_fax", "faxdrop_pair_number"]);
 
 export function isDryRun(): boolean {
@@ -27,13 +27,13 @@ export function isDryRun(): boolean {
 }
 
 /**
- * Lower-case names of fields that are fully redacted to `[REDACTED]` as a
- * defense-in-depth layer — these never appear in logs regardless of
- * allowlist rules. API keys & co.
- *
- * Exported so test/fuzz.test.ts uses the canonical list (avoids drift).
- * Frozen at runtime because `as const` only widens the type.
- */
+Lower-case names of fields that are fully redacted to `[REDACTED]` as a
+defense-in-depth layer — these never appear in logs regardless of
+allowlist rules. API keys & co.
+
+Exported so test/fuzz.test.ts uses the canonical list (avoids drift).
+Frozen at runtime because `as const` only widens the type.
+*/
 export const SENSITIVE_KEYS = Object.freeze([
   "apikey",
   "authorization",
@@ -46,32 +46,34 @@ export const SENSITIVE_KEYS = Object.freeze([
 const SENSITIVE_KEYS_SET: ReadonlySet<string> = new Set(SENSITIVE_KEYS);
 
 /**
- * Keys that ARE surfaced in the audit log, in clear.
- *
- * Split by payload surface: request args and API response have different
- * acceptable field sets. Applying the response-side allowlist to an args
- * payload would let a future write tool that happens to accept a `status`
- * or `error` arg leak it in clear through the audit log. Keeping the args
- * list strict (`recipientNumber`, `faxId`) forces any new arg field to be
- * an explicit review decision, not an accidental pass-through.
- *
- * Anything absent from the relevant set is elided — so a prompt-injected
- * cover note, a leaking filesystem path, or a sender email never lands
- * in the audit log regardless of which side carries it.
- */
+Keys that ARE surfaced in the audit log, in clear.
 
-/** Args-side allowlist: ONLY fields we also need to correlate the receipt. */
+Split by payload surface: request args and API response have different
+acceptable field sets. Applying the response-side allowlist to an args
+payload would let a future write tool that happens to accept a `status`
+or `error` arg leak it in clear through the audit log. Keeping the args
+list strict (`recipientNumber`, `faxId`) forces any new arg field to be
+an explicit review decision, not an accidental pass-through.
+
+Anything absent from the relevant set is elided — so a prompt-injected
+cover note, a leaking filesystem path, or a sender email never lands
+in the audit log regardless of which side carries it.
+*/
+
+/**
+Args-side allowlist: ONLY fields we also need to correlate the receipt.
+*/
 export const AUDIT_SAFE_ARG_KEYS = Object.freeze([
   "recipientNumber", // delivery receipt: where the fax went
   "faxId", // status-poll args reference the fax by id
 ] as const);
 
 /**
- * Response-side allowlist: the FaxDrop status-response shape verbatim —
- *   { id, status, recipientNumber, pages, completedAt, error }
- * — this IS the delivery receipt, and logging it in clear is the whole
- * point of the audit trail.
- */
+Response-side allowlist: the FaxDrop status-response shape verbatim —
+  { id, status, recipientNumber, pages, completedAt, error }
+— this IS the delivery receipt, and logging it in clear is the whole
+point of the audit trail.
+*/
 export const AUDIT_SAFE_RESPONSE_KEYS = Object.freeze([
   "recipientNumber",
   "faxId",
@@ -86,29 +88,29 @@ const AUDIT_SAFE_ARG_KEYS_SET: ReadonlySet<string> = new Set(AUDIT_SAFE_ARG_KEYS
 const AUDIT_SAFE_RESPONSE_KEYS_SET: ReadonlySet<string> = new Set(AUDIT_SAFE_RESPONSE_KEYS);
 
 /**
- * @deprecated Kept for the fuzz/property tests that import it. New code
- * should pick `AUDIT_SAFE_ARG_KEYS` or `AUDIT_SAFE_RESPONSE_KEYS` explicitly
- * via the second arg to `redactForAudit`.
- */
+@deprecated Kept for the fuzz/property tests that import it. New code
+should pick `AUDIT_SAFE_ARG_KEYS` or `AUDIT_SAFE_RESPONSE_KEYS` explicitly
+via the second arg to `redactForAudit`.
+*/
 export const AUDIT_SAFE_KEYS = AUDIT_SAFE_RESPONSE_KEYS;
 
 /**
- * Redact a value for the audit log using an allowlist strategy:
- *
- *   - keys in AUDIT_SAFE_KEYS (the FaxDrop response fields) are kept in clear
- *   - keys in SENSITIVE_KEYS are replaced with "[REDACTED]"
- *   - everything else is elided with a length marker so a reader sees that
- *     a field was present without seeing its contents:
- *       "filePath":  "[ELIDED:42 chars]"
- *       "coverNote": "[ELIDED:137 chars]"
- *       "attachments": "[ELIDED:3 items]"
- *
- * The goal: the audit log records the delivery receipt (who we faxed, what
- * the API said about it) but never leaks the message content, the sender's
- * identity, or the local filesystem paths that carried the payload. A
- * single regex pass can show "was fax X delivered to +1212…?" without
- * exposing the letter body or the ops setup.
- */
+Redact a value for the audit log using an allowlist strategy:
+
+  - keys in AUDIT_SAFE_KEYS (the FaxDrop response fields) are kept in clear
+  - keys in SENSITIVE_KEYS are replaced with "[REDACTED]"
+  - everything else is elided with a length marker so a reader sees that
+    a field was present without seeing its contents:
+      "filePath":  "[ELIDED:42 chars]"
+      "coverNote": "[ELIDED:137 chars]"
+      "attachments": "[ELIDED:3 items]"
+
+The goal: the audit log records the delivery receipt (who we faxed, what
+the API said about it) but never leaks the message content, the sender's
+identity, or the local filesystem paths that carried the payload. A
+single regex pass can show "was fax X delivered to +1212…?" without
+exposing the letter body or the ops setup.
+*/
 export function redactForAudit(
   value: unknown,
   safeKeys: ReadonlySet<string> = AUDIT_SAFE_RESPONSE_KEYS_SET,
@@ -140,45 +142,45 @@ export function redactForAudit(
 }
 
 /**
- * @deprecated Backward-compat alias kept ONLY for the fuzz/property tests
- * that import it by name. New production code MUST call `redactForAudit`
- * directly with an explicit allowlist (`AUDIT_SAFE_ARG_KEYS_SET` for
- * args, `AUDIT_SAFE_RESPONSE_KEYS_SET` for responses).
- *
- * The alias defaults to `AUDIT_SAFE_RESPONSE_KEYS_SET`, which preserves
- * response-only field names (`id`, `status`, `pages`, `completedAt`,
- * `error`) and is therefore wrong for redacting *request* payloads — a
- * future tool that ever accepted an arg called `status` or `error` would
- * silently leak it through this alias. Removing the alias is a
- * breaking-only-for-internal-imports change tracked in CHANGELOG against
- * the next minor, contingent on migrating `test/fuzz.test.ts` to the
- * explicit allowlist call site.
- *
- * Drift risk: a refactor that drops the alias would break the fuzz
- * suite silently if no one re-runs the type checker. The `@deprecated`
- * tag here makes the drift explicit to TypeScript / VS Code / ESLint
- * `no-deprecated` consumers; CI's `tsc --noEmit` flags any new
- * production import.
- */
+@deprecated Backward-compat alias kept ONLY for the fuzz/property tests
+that import it by name. New production code MUST call `redactForAudit`
+directly with an explicit allowlist (`AUDIT_SAFE_ARG_KEYS_SET` for
+args, `AUDIT_SAFE_RESPONSE_KEYS_SET` for responses).
+
+The alias defaults to `AUDIT_SAFE_RESPONSE_KEYS_SET`, which preserves
+response-only field names (`id`, `status`, `pages`, `completedAt`,
+`error`) and is therefore wrong for redacting *request* payloads — a
+future tool that ever accepted an arg called `status` or `error` would
+silently leak it through this alias. Removing the alias is a
+breaking-only-for-internal-imports change tracked in CHANGELOG against
+the next minor, contingent on migrating `test/fuzz.test.ts` to the
+explicit allowlist call site.
+
+Drift risk: a refactor that drops the alias would break the fuzz
+suite silently if no one re-runs the type checker. The `@deprecated`
+tag here makes the drift explicit to TypeScript / VS Code / ESLint
+`no-deprecated` consumers; CI's `tsc --noEmit` flags any new
+production import.
+*/
 export const redactSensitive = redactForAudit;
 
 /**
- * POSIX system-root prefixes that must never receive the audit log.
- *
- * Operator footgun guard: `FAXDROP_MCP_AUDIT_LOG=/etc/faxdrop.log` is
- * accepted by `appendFileSync` if the process happens to have write
- * permission, and a privileged target written there could be read by
- * another component as configuration. The log content includes
- * attacker-influenced fields (cover-page args, FaxDrop error bodies),
- * so a confused-deputy write into `/etc/cron.daily/audit.log` or
- * `/var/log/wtmp` is a real exfiltration / poisoning vector — even
- * though anyone who can set the env var already controls the process.
- *
- * The denylist matches POSIX system roots only (Windows is rejected at
- * file-io load time, see `src/file-io.ts`). Each entry is the directory
- * with a trailing `/` so `/etc/faxdrop.log` matches but `/etcetera.log`
- * does not.
- */
+POSIX system-root prefixes that must never receive the audit log.
+
+Operator footgun guard: `FAXDROP_MCP_AUDIT_LOG=/etc/faxdrop.log` is
+accepted by `appendFileSync` if the process happens to have write
+permission, and a privileged target written there could be read by
+another component as configuration. The log content includes
+attacker-influenced fields (cover-page args, FaxDrop error bodies),
+so a confused-deputy write into `/etc/cron.daily/audit.log` or
+`/var/log/wtmp` is a real exfiltration / poisoning vector — even
+though anyone who can set the env var already controls the process.
+
+The denylist matches POSIX system roots only (Windows is rejected at
+file-io load time, see `src/file-io.ts`). Each entry is the directory
+with a trailing `/` so `/etc/faxdrop.log` matches but `/etcetera.log`
+does not.
+*/
 const AUDIT_LOG_FORBIDDEN_PREFIXES = Object.freeze([
   "/etc/",
   "/usr/",
@@ -231,9 +233,9 @@ export function logAudit(
     tool: toolName,
     result,
     args: redactForAudit(args, AUDIT_SAFE_ARG_KEYS_SET),
-    ...(response === undefined
-      ? {}
-      : { response: redactForAudit(response, AUDIT_SAFE_RESPONSE_KEYS_SET) }),
+    ...(response !== undefined && {
+      response: redactForAudit(response, AUDIT_SAFE_RESPONSE_KEYS_SET),
+    }),
   });
   try {
     appendFileSync(path, entry + "\n", { mode: 0o600 });
@@ -243,23 +245,23 @@ export function logAudit(
 }
 
 /**
- * `logAudit` that never throws — wraps the call in a try/catch and
- * routes any audit failure to stderr. Used on every code path in
- * `wrapToolHandler` where a throw from the audit log would override a
- * more-important exception: the dry-run early-return (whose payload
- * would be replaced by the audit throw), the `ok` success path (a
- * throw would break a successful MCP call), and the `error` catch
- * before the `FaxDropError` mapping (where the audit event must not
- * mask the underlying bug).
- *
- * `logAudit` already swallows its own `appendFileSync` failures (the
- * try/catch directly above), so this is defence in depth against the
- * two remaining failure paths inside `logAudit`: `JSON.stringify` on
- * a circular `args` or `response` shape and the date formatter.
- *
- * Mirrors the helper in sibling repos `klodr/gmail-mcp/src/middleware.ts`
- * and `klodr/mercury-invoicing-mcp/src/middleware.ts`.
- */
+`logAudit` that never throws — wraps the call in a try/catch and
+routes any audit failure to stderr. Used on every code path in
+`wrapToolHandler` where a throw from the audit log would override a
+more-important exception: the dry-run early-return (whose payload
+would be replaced by the audit throw), the `ok` success path (a
+throw would break a successful MCP call), and the `error` catch
+before the `FaxDropError` mapping (where the audit event must not
+mask the underlying bug).
+
+`logAudit` already swallows its own `appendFileSync` failures (the
+try/catch directly above), so this is defence in depth against the
+two remaining failure paths inside `logAudit`: `JSON.stringify` on
+a circular `args` or `response` shape and the date formatter.
+
+Mirrors the helper in sibling repos `klodr/gmail-mcp/src/middleware.ts`
+and `klodr/mercury-invoicing-mcp/src/middleware.ts`.
+*/
 function safeLogAudit(
   toolName: string,
   args: unknown,
@@ -282,25 +284,25 @@ function safeLogAudit(
 export type ToolResult = {
   content: { type: "text"; text: string }[];
   /**
-   * Per MCP spec (2025-06-18+), the parseable JSON form of the response.
-   * `content[0].text` is sanitized + fence-wrapped for safe LLM display
-   * and is NOT JSON-parseable; programmatic consumers should read
-   * `structuredContent` instead.
-   */
+  Per MCP spec (2025-06-18+), the parseable JSON form of the response.
+  `content[0].text` is sanitized + fence-wrapped for safe LLM display
+  and is NOT JSON-parseable; programmatic consumers should read
+  `structuredContent` instead.
+  */
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 };
 
 /**
- * Wrap a tool handler with dry-run + audit + FaxDrop error mapping.
- *
- * - Dry-run: when FAXDROP_MCP_DRY_RUN=true, write tools return a mock
- *   response without calling FaxDrop (sensitive args redacted).
- * - Audit: writes a JSONL entry to FAXDROP_MCP_AUDIT_LOG (if set, absolute
- *   path, file mode 0o600, sensitive fields redacted).
- * - Error mapping: FaxDropError is returned as a clean isError:true response
- *   with type/hint/retry-after surfaced to the caller. Other errors propagate.
- */
+Wrap a tool handler with dry-run + audit + FaxDrop error mapping.
+
+- Dry-run: when FAXDROP_MCP_DRY_RUN=true, write tools return a mock
+  response without calling FaxDrop (sensitive args redacted).
+- Audit: writes a JSONL entry to FAXDROP_MCP_AUDIT_LOG (if set, absolute
+  path, file mode 0o600, sensitive fields redacted).
+- Error mapping: FaxDropError is returned as a clean isError:true response
+  with type/hint/retry-after surfaced to the caller. Other errors propagate.
+*/
 export function wrapToolHandler<TArgs>(
   toolName: string,
   handler: (args: TArgs) => Promise<ToolResult>,

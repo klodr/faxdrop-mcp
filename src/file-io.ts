@@ -1,22 +1,22 @@
 /**
- * Outbox-jailed, TOCTOU-safe file reader for fax uploads.
- *
- * Centralises every filesystem precaution that used to live half in the
- * client and half in the tool layer: symlink hardening (lstat + realpath +
- * O_NOFOLLOW), outbox jail enforcement, extension allow-list, and chunked
- * read with a continuous size cap. Returns the file as bytes — callers
- * (the FaxDrop HTTP client, or any future tool that needs the same
- * guarantees) never touch the filesystem themselves.
- *
- * Threat model:
- * - Leaf symlink targeting a forbidden file (e.g. /etc/passwd):
- *   rejected by lstat before realpath.
- * - Symlink-swapped between lstat and open: rejected at open by
- *   O_NOFOLLOW (ELOOP).
- * - File outside the outbox: rejected by assertInsideOutbox(canonical).
- * - File grows during read (TOCTOU): chunked read enforces the cap
- *   continuously, allocating at most MAX_FILE_BYTES + one chunk.
- */
+Outbox-jailed, TOCTOU-safe file reader for fax uploads.
+
+Centralises every filesystem precaution that used to live half in the
+client and half in the tool layer: symlink hardening (lstat + realpath +
+O_NOFOLLOW), outbox jail enforcement, extension allow-list, and chunked
+read with a continuous size cap. Returns the file as bytes — callers
+(the FaxDrop HTTP client, or any future tool that needs the same
+guarantees) never touch the filesystem themselves.
+
+Threat model:
+- Leaf symlink targeting a forbidden file (e.g. /etc/passwd):
+  rejected by lstat before realpath.
+- Symlink-swapped between lstat and open: rejected at open by
+  O_NOFOLLOW (ELOOP).
+- File outside the outbox: rejected by assertInsideOutbox(canonical).
+- File grows during read (TOCTOU): chunked read enforces the cap
+  continuously, allocating at most MAX_FILE_BYTES + one chunk.
+*/
 
 import { constants as fsConstants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
@@ -36,21 +36,21 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 /**
- * Magic-byte signatures used to confirm that the bytes actually carry the
- * format the extension advertises. Catches both an attacker-placed
- * misnaming (`id_rsa` renamed to `id_rsa.pdf`) AND operator typos
- * (a `.docx` that's actually a legacy `.doc` binary). Cheap because the
- * file is already in memory after the chunked read.
- *
- * Signatures (per ISO / Adobe / Microsoft / W3C / JFIF):
- *   PDF   →  "%PDF-"               25 50 44 46 2D
- *   DOCX  →  "PK\x03\x04" or "PK\x05\x06" (empty zip) — DOCX is a ZIP container
- *   JPEG  →  FF D8 FF                                  (any APP marker variant)
- *   PNG   →  89 50 4E 47 0D 0A 1A 0A
- *
- * Returned as ranges (per-extension list of byte arrays) so the check
- * stays a simple `bytes.startsWith(any-signature)`.
- */
+Magic-byte signatures used to confirm that the bytes actually carry the
+format the extension advertises. Catches both an attacker-placed
+misnaming (`id_rsa` renamed to `id_rsa.pdf`) AND operator typos
+(a `.docx` that's actually a legacy `.doc` binary). Cheap because the
+file is already in memory after the chunked read.
+
+Signatures (per ISO / Adobe / Microsoft / W3C / JFIF):
+  PDF   →  "%PDF-"               25 50 44 46 2D
+  DOCX  →  "PK\x03\x04" or "PK\x05\x06" (empty zip) — DOCX is a ZIP container
+  JPEG  →  FF D8 FF                                  (any APP marker variant)
+  PNG   →  89 50 4E 47 0D 0A 1A 0A
+
+Returned as ranges (per-extension list of byte arrays) so the check
+stays a simple `bytes.startsWith(any-signature)`.
+*/
 const MAGIC_BY_EXT: Record<string, readonly Uint8Array[]> = {
   ".pdf": [new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], // %PDF-
   ".docx": [
@@ -62,7 +62,7 @@ const MAGIC_BY_EXT: Record<string, readonly Uint8Array[]> = {
   ".png": [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
 };
 
-function bytesStartsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
+function hasPrefix(bytes: Uint8Array, prefix: Uint8Array): boolean {
   if (bytes.length < prefix.length) return false;
   for (const [index, byte] of prefix.entries()) {
     if (bytes[index] !== byte) return false;
@@ -70,14 +70,13 @@ function bytesStartsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
   return true;
 }
 
-function magicMatches(ext: string, bytes: Uint8Array): boolean {
+function isMagicMatch(ext: string, bytes: Uint8Array): boolean {
   const sigs = MAGIC_BY_EXT[ext];
   // `MAGIC_BY_EXT` is typed `Record<string, Sig[]>` so TS thinks `sigs`
   // is always defined, but a missing key returns undefined at runtime.
   // The guard is real safety, not dead code.
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!sigs) return false;
-  return sigs.some((sig) => bytesStartsWith(bytes, sig));
+  return sigs?.some((sig) => hasPrefix(bytes, sig)) ?? false;
 }
 
 // One-shot startup guard: O_NOFOLLOW is the TOCTOU barrier between
@@ -121,11 +120,11 @@ export interface OpenedFile {
 }
 
 /**
- * Open a file inside the outbox jail, validate it, and return its bytes.
- * Throws `FileIoError` (with a user-friendly message + hint) on any
- * validation or I/O failure. Caller wraps into the appropriate
- * domain-specific error.
- */
+Open a file inside the outbox jail, validate it, and return its bytes.
+Throws `FileIoError` (with a user-friendly message + hint) on any
+validation or I/O failure. Caller wraps into the appropriate
+domain-specific error.
+*/
 export async function openInsideOutbox(filePath: string): Promise<OpenedFile> {
   if (!isAbsolute(filePath)) {
     throw new FileIoError(
@@ -191,11 +190,11 @@ export async function openInsideOutbox(filePath: string): Promise<OpenedFile> {
         "Compress the file or split it across multiple faxes.",
       );
     }
-    const chunkBuf = Buffer.alloc(READ_CHUNK);
+    const chunkBuffer = Buffer.alloc(READ_CHUNK);
     const chunks: Buffer[] = [];
     let total = 0;
     for (;;) {
-      const { bytesRead } = await fh.read(chunkBuf, 0, READ_CHUNK);
+      const { bytesRead } = await fh.read(chunkBuffer, 0, READ_CHUNK);
       if (bytesRead === 0) break;
       total += bytesRead;
       /* v8 ignore next 6 -- TOCTOU guard: catches the file growing between
@@ -209,7 +208,7 @@ export async function openInsideOutbox(filePath: string): Promise<OpenedFile> {
           "Compress the file or split it across multiple faxes.",
         );
       }
-      chunks.push(Buffer.from(chunkBuf.subarray(0, bytesRead)));
+      chunks.push(Buffer.from(chunkBuffer.subarray(0, bytesRead)));
     }
     bytes = Buffer.concat(chunks, total);
   } finally {
@@ -221,7 +220,7 @@ export async function openInsideOutbox(filePath: string): Promise<OpenedFile> {
   // sneak a binary through the outbox jail) AND operator typos (a `.docx`
   // that's actually a legacy `.doc`). The chunked-read above already
   // brought the bytes into memory; peeking at the first 8 bytes is free.
-  if (!magicMatches(ext, bytes)) {
+  if (!isMagicMatch(ext, bytes)) {
     throw new FileIoError(
       `File content does not match extension ${ext}.`,
       "Rename to the correct extension or convert the file (e.g. doc → docx, raw image → JPEG/PNG).",

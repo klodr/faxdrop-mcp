@@ -1,11 +1,11 @@
 /**
- * FaxDrop API client — pure HTTP wrapper.
- *
- * Filesystem-touching code (path validation, symlink hardening, outbox
- * jail, chunked-read with size cap) lives in `src/file-io.ts`. This
- * client takes already-opened bytes and pushes them to FaxDrop.
- * Docs: https://www.faxdrop.com/for-developers
- */
+FaxDrop API client — pure HTTP wrapper.
+
+Filesystem-touching code (path validation, symlink hardening, outbox
+jail, chunked-read with size cap) lives in `src/file-io.ts`. This
+client takes already-opened bytes and pushes them to FaxDrop.
+Docs: https://www.faxdrop.com/for-developers
+*/
 
 import { assertSafeUrl } from "./safe-url.js";
 
@@ -17,32 +17,48 @@ export interface FaxDropClientOptions {
 }
 
 export interface SendFaxArgs {
-  /** File contents (already validated + size-capped by the caller). */
+  /**
+  File contents (already validated + size-capped by the caller).
+  */
   fileBytes: Buffer;
-  /** Filename to advertise in the multipart body (basename only, no path). */
+  /**
+  Filename to advertise in the multipart body (basename only, no path).
+  */
   filename: string;
-  /** MIME type derived from the file extension. */
+  /**
+  MIME type derived from the file extension.
+  */
   mimeType: string;
-  /** Recipient fax number in international format (e.g. "+12125551234"). */
+  /**
+  Recipient fax number in international format (e.g. "+12125551234").
+  */
   recipientNumber: string;
-  /** Sender display name. */
+  /**
+  Sender display name.
+  */
   senderName: string;
-  /** Sender email for delivery confirmation. */
+  /**
+  Sender email for delivery confirmation.
+  */
   senderEmail: string;
-  /** Optional: include cover page ("true" / "false"). */
+  /**
+  Optional: include cover page ("true" / "false").
+  */
   includeCover?: boolean;
-  /** Optional cover page fields. */
+  /**
+  Optional cover page fields.
+  */
   coverNote?: string;
   recipientName?: string;
   subject?: string;
   senderCompany?: string;
   senderPhone?: string;
   /**
-   * Optional: ask FaxDrop to suppress the per-fax delivery-confirmation email.
-   * Maps to FaxDrop's `sendEmail` form field — `false` = no confirmation email,
-   * `true` (server default) = email sent on completion. Failed-fax emails and
-   * operator alerts still send regardless.
-   */
+  Optional: ask FaxDrop to suppress the per-fax delivery-confirmation email.
+  Maps to FaxDrop's `sendEmail` form field — `false` = no confirmation email,
+  `true` (server default) = email sent on completion. Failed-fax emails and
+  operator alerts still send regardless.
+  */
   sendEmail?: boolean;
 }
 
@@ -82,32 +98,6 @@ export class FaxDropClient {
   constructor(opts: FaxDropClientOptions) {
     this.apiKey = opts.apiKey;
     this.baseUrl = opts.baseUrl ?? BASE_URL;
-  }
-
-  /** POST /api/send-fax — multipart upload. */
-  async sendFax(args: SendFaxArgs): Promise<unknown> {
-    const blob = new Blob([new Uint8Array(args.fileBytes)], { type: args.mimeType });
-
-    const form = new FormData();
-    form.set("file", blob, args.filename);
-    form.set("recipientNumber", args.recipientNumber);
-    form.set("senderName", args.senderName);
-    form.set("senderEmail", args.senderEmail);
-    if (args.includeCover !== undefined) form.set("includeCover", String(args.includeCover));
-    if (args.coverNote !== undefined) form.set("coverNote", args.coverNote);
-    if (args.recipientName !== undefined) form.set("recipientName", args.recipientName);
-    if (args.subject !== undefined) form.set("subject", args.subject);
-    if (args.senderCompany !== undefined) form.set("senderCompany", args.senderCompany);
-    if (args.senderPhone !== undefined) form.set("senderPhone", args.senderPhone);
-    if (args.sendEmail !== undefined) form.set("sendEmail", String(args.sendEmail));
-
-    return this.requestRaw("POST", "/api/send-fax", form);
-  }
-
-  /** GET /api/v1/fax/{faxId} */
-  async getFaxStatus(faxId: string): Promise<unknown> {
-    const safe = encodeURIComponent(faxId);
-    return this.requestRaw("GET", `/api/v1/fax/${safe}`);
   }
 
   private async requestRaw(
@@ -195,5 +185,35 @@ export class FaxDropClient {
     }
 
     return json ?? { ok: true };
+  }
+
+  /**
+  POST /api/send-fax — multipart upload.
+  */
+  async sendFax(args: SendFaxArgs): Promise<unknown> {
+    const blob = new Blob([new Uint8Array(args.fileBytes)], { type: args.mimeType });
+
+    const form = new FormData();
+    form.set("file", blob, args.filename);
+    form.set("recipientNumber", args.recipientNumber);
+    form.set("senderName", args.senderName);
+    form.set("senderEmail", args.senderEmail);
+    if (args.includeCover !== undefined) form.set("includeCover", String(args.includeCover));
+    if (args.coverNote !== undefined) form.set("coverNote", args.coverNote);
+    if (args.recipientName !== undefined) form.set("recipientName", args.recipientName);
+    if (args.subject !== undefined) form.set("subject", args.subject);
+    if (args.senderCompany !== undefined) form.set("senderCompany", args.senderCompany);
+    if (args.senderPhone !== undefined) form.set("senderPhone", args.senderPhone);
+    if (args.sendEmail !== undefined) form.set("sendEmail", String(args.sendEmail));
+
+    return this.requestRaw("POST", "/api/send-fax", form);
+  }
+
+  /**
+  GET /api/v1/fax/{faxId}
+  */
+  async getFaxStatus(faxId: string): Promise<unknown> {
+    const safe = encodeURIComponent(faxId);
+    return this.requestRaw("GET", `/api/v1/fax/${safe}`);
   }
 }

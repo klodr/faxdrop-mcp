@@ -39,16 +39,14 @@ export default tseslint.config(
       promise.configs["flat/recommended"],
       importX.flatConfigs.recommended,
       importX.flatConfigs.typescript,
-      unicorn.configs["flat/recommended"],
+      unicorn.configs.recommended,
     ],
     rules: {
-      // eslint-plugin-unicorn adoption pass 1. Three rules disabled per
-      // the klodr/* policy (see klodr/eslint-plugin-security-mcp#41):
+      // eslint-plugin-unicorn v80. Two rules disabled per the klodr/*
+      // policy (see klodr/eslint-plugin-security-mcp#41). The
+      // `name-replacements` options below carry over from the former
+      // `prevent-abbreviations` rule (renamed in v80, same options).
       //
-      //   - `prevent-abbreviations` deferred to pass 3 of the plan.
-      //     Combined ~285 findings across the klodr/* MCP family before
-      //     an allowList is sized; would force eslint-disable on every
-      //     `req` / `res` / `args` / `opts` / `ctx` / `err`.
       //   - `no-null` — third-party APIs (MCP SDK, Zod, Sentry) hand
       //     `null` through unchanged; switching to `undefined` would
       //     force casts at every boundary. Also off in unicorn's
@@ -56,7 +54,7 @@ export default tseslint.config(
       //   - `no-array-reduce` — `reduce()` is idiomatic functional JS,
       //     intentionally used in tool aggregation. Stylistic, not
       //     correctness.
-      "unicorn/prevent-abbreviations": [
+      "unicorn/name-replacements": [
         "error",
         {
           replacements: {
@@ -99,11 +97,6 @@ export default tseslint.config(
       // form `import path from "node:path"` is a personal preference,
       // not a correctness issue.
       "unicorn/import-style": "off",
-      // The `main()` wrapper + `.catch()` is the idiomatic
-      // top-level error-trap pattern in stdio MCP entry points
-      // (mirrors @modelcontextprotocol/sdk samples). Refactoring
-      // to top-level await + try/catch is a separate sweep.
-      "unicorn/prefer-top-level-await": "off",
     },
   },
   // JSON / JSONC / JSON5 linting via eslint-plugin-jsonc — `recommended-with-jsonc`
