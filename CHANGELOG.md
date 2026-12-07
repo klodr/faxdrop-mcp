@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.5](https://github.com/klodr/faxdrop-mcp/compare/v0.12.4...v0.12.5) (2026-12-07)
+
+
+### Changed
+
+* allow manual run of the scheduled gitleaks scan ([#330](https://github.com/klodr/faxdrop-mcp/issues/330)) ([f9b7e42](https://github.com/klodr/faxdrop-mcp/commit/f9b7e421a09aaf1ee835f31d0c401e3faebd90e4))
+* **deps:** bump dev-dependencies (lockfile) ([#333](https://github.com/klodr/faxdrop-mcp/issues/333)) ([6a1b4c0](https://github.com/klodr/faxdrop-mcp/commit/6a1b4c04152b24669222494b6396b4f1f265f07e))
+* wait up to 10 min for npm in verify-release ([#332](https://github.com/klodr/faxdrop-mcp/issues/332)) ([490bfa6](https://github.com/klodr/faxdrop-mcp/commit/490bfa6dc67b165b4af8a9262ae5dc80e4532488))
+
 ## [0.12.4](https://github.com/klodr/faxdrop-mcp/compare/v0.12.3...v0.12.4) (2026-12-02)
 
 
