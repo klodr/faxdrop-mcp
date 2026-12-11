@@ -118,7 +118,10 @@
       "prettier --write",
       "yamllint"
     ],
-    "*.md": [
+    "CHANGELOG.md": [
+      "prettier --write"
+    ],
+    "{!(CHANGELOG),CHANGELOG?*}.md": [
       "prettier --write",
       "markdownlint-cli2"
     ]
