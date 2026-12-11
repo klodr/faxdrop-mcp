@@ -10,6 +10,13 @@ which calls for a new major version, is a tool removed or renamed, a parameter
 that becomes required, or an output format or configuration that is no longer
 compatible.
 
+## [1.0.0](https://github.com/klodr/faxdrop-mcp/compare/v0.12.6...v1.0.0) (2026-12-11)
+
+
+### Documentation
+
+* apply SemVer 2.0.0 as of 1.0.0 ([#338](https://github.com/klodr/faxdrop-mcp/issues/338)) ([31c5244](https://github.com/klodr/faxdrop-mcp/commit/31c52447d90cb8d63f3da832668effdc80b44996))
+
 ## [0.12.6](https://github.com/klodr/faxdrop-mcp/compare/v0.12.5...v0.12.6) (2026-12-10)
 
 
