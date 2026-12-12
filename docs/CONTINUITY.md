@@ -16,7 +16,9 @@ interruption (≤1 week) if I become unavailable.
 - **Build & release pipeline** is fully automated in
   [`.github/workflows/release.yml`](../.github/workflows/release.yml) and
   documented in [`CHANGELOG.md`](../CHANGELOG.md). A fork can reproduce
-  releases by configuring `NPM_TOKEN` and pushing a tag.
+  releases by configuring `NPM_TOKEN` and the release-please setup
+  (`release-please-config.json`, `.release-please-manifest.json`), then
+  merging the release PR that release-please opens.
 - **No proprietary infrastructure**: all third-party integrations
   (CodeQL, Scorecard, Socket Security, Codecov, Snyk, Dependabot) are
   free and re-attachable to a fork.
@@ -36,8 +38,8 @@ If the maintainer is confirmed unable to continue, anyone can:
 
 - [ ] Run the full test suite locally: `npm ci && npm test` — must pass on Node 24 and 26
 - [ ] Run `npm run build` and confirm the build succeeds with no warnings
-- [ ] Bump the version (`npm version patch`) and add a `## [Unreleased]` → `## [X.Y.Z]` entry to `CHANGELOG.md`
-- [ ] Tag with a signed tag: `git tag -s vX.Y.Z -m "..." && git push origin vX.Y.Z`
+- [ ] Make sure release-please is enabled in the fork (config and manifest files present, workflow permissions allow it to open PRs); it bumps the version and updates `CHANGELOG.md`. Never run `npm version` with tag creation and never push a `v*` tag by hand; to force a number, add a `Release-As: X.Y.Z` footer to a commit
+- [ ] Merge the release PR opened by release-please; it creates the `vX.Y.Z` tag
 - [ ] Confirm the `Release & npm publish` workflow ran green and uploaded **all three** assets to the GitHub Release: `dist/index.js`, `dist/index.js.sigstore`, `dist/index.js.intoto.jsonl`
 - [ ] Verify npm provenance: `npm view <fork-package>@<version> dist.attestations` returns a non-empty array
 - [ ] Verify the Sigstore signature using the procedure in [SECURITY.md → Verifying releases](../.github/SECURITY.md#verifying-releases)
