@@ -17,6 +17,21 @@ the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
+## [6.0.0](https://github.com/klodr/faxdrop-mcp/compare/v1.0.1...v6.0.0) (2026-12-12)
+
+
+### Fixed
+
+* harden pairing revocation, response bounds and OIDC isolation ([#346](https://github.com/klodr/faxdrop-mcp/issues/346)) ([593cde3](https://github.com/klodr/faxdrop-mcp/commit/593cde31577046c17c4213743b141d4f54358e5a))
+
+
+### Documentation
+
+* correct the version numbering to 5.1.8 ([#342](https://github.com/klodr/faxdrop-mcp/issues/342)) ([d6b68c6](https://github.com/klodr/faxdrop-mcp/commit/d6b68c60a58d18f1c543eaf3150043e2e947b0c5))
+* reword the numbering note in the changelog ([#345](https://github.com/klodr/faxdrop-mcp/issues/345)) ([6a99436](https://github.com/klodr/faxdrop-mcp/commit/6a99436622c855ef1093b399349af688ca56107b))
+* set the corrected numbering to 6.0.0 ([#347](https://github.com/klodr/faxdrop-mcp/issues/347)) ([c13ae20](https://github.com/klodr/faxdrop-mcp/commit/c13ae202337480f42278e63f815146ae2efeb181))
+* state in the changelog that 5.1.8 follows 1.0.1 ([#344](https://github.com/klodr/faxdrop-mcp/issues/344)) ([ca9bcb9](https://github.com/klodr/faxdrop-mcp/commit/ca9bcb9cb097b017789e80091144bbc775f5f96b))
+
 ## [1.0.1](https://github.com/klodr/faxdrop-mcp/compare/v1.0.0...v1.0.1) (2026-12-12)
 
 
