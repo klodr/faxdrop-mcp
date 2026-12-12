@@ -34,7 +34,11 @@ the maintainer commits to, and limits that callers must account for.
   current numbers.
 - **Optional audit trail**: `FAXDROP_MCP_AUDIT_LOG=/abs/path/audit.log`
   writes an append-only JSON Lines record (file mode `0o600`, sensitive
-  fields redacted) of every write call. Paths under POSIX system roots
+  fields redacted) of every write call. A redacted `intent` entry must be
+  appended before a write handler runs; rejection or write failure blocks
+  the operation with a tool error. The outcome entry after the call is
+  best-effort because the operation has already run. Dry-run skips the
+  handler. Paths under POSIX system roots
   (`/etc`, `/usr`, `/bin`, `/sbin`, `/sys`, `/proc`, `/boot`, `/dev`)
   are rejected with a clear error — those locations should never receive
   an MCP audit log, even if the launching process happens to have write
@@ -119,8 +123,10 @@ the maintainer commits to, and limits that callers must account for.
 - **Malicious LLM prompts (prompt injection)**: an LLM that exposes
   `faxdrop_send_fax` to untrusted content (an email, a fetched web page)
   can be tricked into sending an arbitrary file to an attacker-controlled
-  number. The tool description requires user confirmation, but enforcement
-  is up to the MCP client. Mitigations: enable `FAXDROP_MCP_DRY_RUN`,
+  number. Pairing and duplicate overrides require MCP form elicitation
+  (`accept` plus a true confirmation boolean); unsupported clients, decline,
+  cancel, timeout and errors fail closed. Already paired, nonduplicate sends
+  do not elicit confirmation. Mitigations: enable `FAXDROP_MCP_DRY_RUN`,
   require human-in-the-loop confirmation, or do not expose this MCP to
   channels carrying untrusted content.
 - **Prompt injection through fax response data**: FaxDrop returns the
@@ -276,3 +282,14 @@ This policy covers vulnerabilities in this repository's code (the MCP server its
 - Keep this package updated; vulnerable versions may trigger Dependabot alerts on projects that depend on it, provided Dependabot security updates are enabled for the consuming repository.
 
 Thanks for helping keep `faxdrop-mcp` and its users safe.
+
+Pairing state and send history are stored in the state directory as
+`paired.json` and `send-history.json` (owner-only, atomic rename under an
+exclusive lock). History stores only file SHA-256, recipient E.164 and timestamp.
+`FAXDROP_MCP_DUPLICATE_WINDOW_MINUTES` defaults to 60; 0 disables duplicate
+protection. Reservations precede dispatch and remain on unknown outcomes.
+Corrupt/unreadable history is never silently replaced: confirmation explicitly
+allows preserving a backup and rebuilding it, or the operator must repair it.
+The post-open jail and dev/ino comparison narrows filesystem race windows;
+it does not eliminate races with concurrent ancestor changes. Provider free
+text (`message`, `hint`, `error`) is stripped of controls in structured output.
