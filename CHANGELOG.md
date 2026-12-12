@@ -10,9 +10,10 @@ which calls for a new major version, is a tool removed or renamed, a parameter
 that becomes required, or an output format or configuration that is no longer
 compatible.
 
-Numbering corrected as of 5.1.8 (the release that follows 1.0.1): the history was reconstructed under SemVer
-2.0.0 (first release 1.0.0; four breaking changes: Node 18, the default
-pairing and path guards, Node 20, Node 22), which gives 5.1.8 for the current
+Numbering corrected as of 6.0.0 (the release that follows 1.0.1): the history
+was reconstructed under SemVer 2.0.0 (first release 1.0.0; five breaking
+changes: Node 18, the default pairing and path guards, Node 20, Node 22, and
+the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
