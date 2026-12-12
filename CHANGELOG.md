@@ -17,6 +17,17 @@ the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
+## [7.0.0](https://github.com/klodr/faxdrop-mcp/compare/v6.0.0...v7.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* pairing from the tool, and re-sending within the duplicate window, now require a client that supports MCP form elicitation.
+
+### Fixed
+
+* confirm repeat sends and pairing, require an audit trail ([#349](https://github.com/klodr/faxdrop-mcp/issues/349)) ([15d2bac](https://github.com/klodr/faxdrop-mcp/commit/15d2bacc2f873ddc13944c663db0f850e51daa8d))
+
 ## [6.0.0](https://github.com/klodr/faxdrop-mcp/compare/v1.0.1...v6.0.0) (2026-12-12)
 
 
