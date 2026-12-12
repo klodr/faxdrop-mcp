@@ -36,7 +36,17 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
 // re-served on a hit. Anything else (extra fields invented by a malicious
 // upstream, prompt-injection payloads in unexpected keys) is dropped. Keeps
 // the cached payload shape stable and bounded.
-const CACHED_FIELDS = ["id", "status", "pages", "completedAt", "recipientNumber"] as const;
+const CACHED_FIELDS = [
+  "id",
+  "status",
+  "pages",
+  "completedAt",
+  "recipientNumber",
+  "error",
+  "errorCode",
+  "errorType",
+  "pagesSent",
+] as const;
 
 interface CachedStatus {
   id?: unknown;
@@ -44,6 +54,10 @@ interface CachedStatus {
   pages?: unknown;
   completedAt?: unknown;
   recipientNumber?: unknown;
+  error?: unknown;
+  errorCode?: unknown;
+  errorType?: unknown;
+  pagesSent?: unknown;
 }
 
 const cache = new Map<string, CachedStatus>();
