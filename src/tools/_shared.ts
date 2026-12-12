@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z, ZodRawShape } from "zod";
-import { wrapToolHandler, type ToolResult } from "../middleware.js";
+import { apiStructuredContent, wrapToolHandler, type ToolResult } from "../middleware.js";
 import { sanitizeForLlm } from "../sanitize.js";
 
 function asStructured(data: unknown): Record<string, unknown> {
@@ -22,10 +22,10 @@ function jsonText(data: unknown): string {
   return JSON.stringify(data, null, 2) ?? "null";
 }
 
-export function textResult(data: unknown): ToolResult {
+export function textResult(data: unknown, isApiResponse = false): ToolResult {
   return {
     content: [{ type: "text", text: sanitizeForLlm(jsonText(data)) }],
-    structuredContent: asStructured(data),
+    structuredContent: isApiResponse ? apiStructuredContent(data) : asStructured(data),
   };
 }
 

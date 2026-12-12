@@ -7,6 +7,7 @@ client takes already-opened bytes and pushes them to FaxDrop.
 Docs: https://www.faxdrop.com/for-developers
 */
 
+import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { assertSafeUrl } from "./safe-url.js";
 
 const BASE_URL = "https://www.faxdrop.com";
@@ -141,7 +142,34 @@ export class FaxDropClient {
       );
     }
 
-    const text = await res.text();
+    const limit = 1024 * 1024;
+    const tooLarge = () =>
+      new FaxDropError("FaxDrop API response exceeds 1 MiB", res.status, "invalid_response");
+    if (Number(res.headers.get("content-length")) > limit) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = res.body?.getReader();
+    if (reader) {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > limit) {
+            await reader.cancel();
+            throw tooLarge();
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+    // TextDecoder strips a leading BOM, as res.text() did.
+    const text = new TextDecoder().decode(Buffer.concat(chunks, size));
     let json: unknown;
     if (text) {
       try {

@@ -197,6 +197,22 @@ describe("phone-gate", () => {
   });
 
   describe("paired.json storage", () => {
+    it("honours removal after loading the paired list", () => {
+      pairNumber("+10000000000");
+      expect(isPaired("+10000000000")).toBe(true);
+      writeFileSync(join(stateDir, "paired.json"), "[]");
+      expect(isPaired("+10000000000")).toBe(false);
+    });
+
+    it("does not resurrect a revoked number when pairing another", () => {
+      pairNumber("+10000000000");
+      writeFileSync(join(stateDir, "paired.json"), "[]");
+      pairNumber("+10000000001");
+      expect(JSON.parse(readFileSync(join(stateDir, "paired.json"), "utf8"))).toEqual([
+        "+10000000001",
+      ]);
+    });
+
     // POSIX-only: chmodSync + statSync().mode are unreliable on Windows
     // (libuv only toggles the read-only attribute; mode bits are fabricated).
     // The hardening behaviors themselves still work on Windows, but the tests
@@ -242,12 +258,15 @@ describe("phone-gate", () => {
     itPosix("refuses to write paired.json when the prior read failed (no clobber)", () => {
       // Pre-create the file with content the load can't read (mode 0).
       const file = join(stateDir, "paired.json");
-      writeFileSync(file, JSON.stringify(["+18005551212"]));
+      writeFileSync(file, JSON.stringify(["+10000000002"]));
       const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(isPaired("+10000000002")).toBe(true);
+      // Even after a successful load, chmod 0 must revoke authorization.
       // chmod 0 → readFileSync raises EACCES.
       chmodSync(file, 0o000);
       try {
-        // First isPaired triggers loadPaired → EACCES → pairedLoaded stays false.
+        expect(isPaired("+10000000002")).toBe(false);
+        // A failed re-read must not permit authorization or writing.
         expect(isPaired("+12125551234")).toBe(false);
         expect(errSpy).toHaveBeenCalledWith(expect.stringContaining("failed to read"));
         // pairNumber must throw now, NOT silently overwrite the unreadable file.
@@ -257,7 +276,7 @@ describe("phone-gate", () => {
         errSpy.mockRestore();
       }
       // The original on-disk content is intact.
-      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(["+18005551212"]);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(["+10000000002"]);
     });
     it("pairing the same number twice is idempotent (no duplicates)", () => {
       pairNumber("+12125551234");

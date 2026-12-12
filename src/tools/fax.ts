@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { defineTool, errorResult, textResult } from "./_shared.js";
+import { apiStructuredContent } from "../middleware.js";
 import { FaxDropClient } from "../client.js";
 import { FileIoError, openInsideOutbox } from "../file-io.js";
 import {
@@ -130,7 +131,7 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
         filename: opened.filename,
         mimeType: opened.mimeType,
       });
-      return textResult(data);
+      return textResult(data, true);
     },
     { title: "Send Fax", destructiveHint: true, openWorldHint: true },
   );
@@ -214,11 +215,11 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
       // cache + flag so the LLM stops looping.
       const cached = getCachedStatus(faxId);
       if (cached !== undefined) {
-        return textResult({ ...(cached as Record<string, unknown>), _cached: true });
+        return textResult({ ...apiStructuredContent(cached), _cached: true });
       }
       const data = await client.getFaxStatus(faxId);
       maybeCacheStatus(faxId, data);
-      return textResult(data);
+      return textResult(data, true);
     },
     { title: "Get Fax Status", readOnlyHint: true, openWorldHint: true },
   );
