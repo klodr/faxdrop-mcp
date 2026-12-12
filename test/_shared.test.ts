@@ -59,7 +59,7 @@ describe("provider structuredContent", () => {
       statusUrl: "https://faxdrop.com/" + "a".repeat(8000),
       deliveryEmail: "suppressed",
       id: "fax_1",
-      recipientNumber: "+12125551234",
+      recipientNumber: "+10000000000",
       pages: 2,
       completedAt: null,
       error: null,
@@ -71,7 +71,7 @@ describe("provider structuredContent", () => {
     const data = {
       id: "fax_abc123",
       status: "failed",
-      recipientNumber: "+12125551234",
+      recipientNumber: "+10000000000",
       pages: null,
       completedAt: null,
       error: "Line busy. No answer after 3 attempts.",
@@ -117,7 +117,7 @@ describe("provider structuredContent", () => {
     expect(result.isError).toBe(true);
   });
   it("preserves local pairing and gate payloads intact", () => {
-    const paired = { paired: "+12125551234", country: "US", type: "FIXED_LINE" };
+    const paired = { paired: "+10000000000", country: "US", type: "FIXED_LINE" };
     expect(textResult(paired).structuredContent).toEqual(paired);
     const gate = { error_type: "phone_gate", message: "denied", hint: "h".repeat(20000) };
     expect(errorResult(gate).structuredContent).toEqual(gate);

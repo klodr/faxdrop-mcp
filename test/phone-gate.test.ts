@@ -198,18 +198,18 @@ describe("phone-gate", () => {
 
   describe("paired.json storage", () => {
     it("honours removal after loading the paired list", () => {
-      pairNumber("+12125551234");
-      expect(isPaired("+12125551234")).toBe(true);
+      pairNumber("+10000000000");
+      expect(isPaired("+10000000000")).toBe(true);
       writeFileSync(join(stateDir, "paired.json"), "[]");
-      expect(isPaired("+12125551234")).toBe(false);
+      expect(isPaired("+10000000000")).toBe(false);
     });
 
     it("does not resurrect a revoked number when pairing another", () => {
-      pairNumber("+12125551234");
+      pairNumber("+10000000000");
       writeFileSync(join(stateDir, "paired.json"), "[]");
-      pairNumber("+13105551111");
+      pairNumber("+10000000001");
       expect(JSON.parse(readFileSync(join(stateDir, "paired.json"), "utf8"))).toEqual([
-        "+13105551111",
+        "+10000000001",
       ]);
     });
 
@@ -258,14 +258,14 @@ describe("phone-gate", () => {
     itPosix("refuses to write paired.json when the prior read failed (no clobber)", () => {
       // Pre-create the file with content the load can't read (mode 0).
       const file = join(stateDir, "paired.json");
-      writeFileSync(file, JSON.stringify(["+18005551212"]));
+      writeFileSync(file, JSON.stringify(["+10000000002"]));
       const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-      expect(isPaired("+18005551212")).toBe(true);
+      expect(isPaired("+10000000002")).toBe(true);
       // Even after a successful load, chmod 0 must revoke authorization.
       // chmod 0 → readFileSync raises EACCES.
       chmodSync(file, 0o000);
       try {
-        expect(isPaired("+18005551212")).toBe(false);
+        expect(isPaired("+10000000002")).toBe(false);
         // A failed re-read must not permit authorization or writing.
         expect(isPaired("+12125551234")).toBe(false);
         expect(errSpy).toHaveBeenCalledWith(expect.stringContaining("failed to read"));
@@ -276,7 +276,7 @@ describe("phone-gate", () => {
         errSpy.mockRestore();
       }
       // The original on-disk content is intact.
-      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(["+18005551212"]);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(["+10000000002"]);
     });
     it("pairing the same number twice is idempotent (no duplicates)", () => {
       pairNumber("+12125551234");

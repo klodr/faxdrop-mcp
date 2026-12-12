@@ -282,7 +282,7 @@ function safeLogAudit(
 }
 
 // Documented provider fields only. Local tool payloads bypass this projection.
-// Strings remain untrusted; 16 KiB accommodates long status URLs and messages.
+// Strings remain untrusted; 16,384 characters accommodate long status URLs and messages.
 export function apiStructuredContent(data: unknown): Record<string, unknown> {
   const fields: Record<string, string> = {
     success: "boolean",

@@ -98,7 +98,7 @@ the maintainer commits to, and limits that callers must account for.
 > **Note on `structuredContent`**: every tool response carries both a
 > sanitized + fenced `content[0].text` (safe for direct LLM display)
 > AND a bounded `structuredContent` field (documented provider fields with
-> primitive types and strings capped at 16 KiB, for
+> primitive types and strings capped at 16,384 characters, for
 > programmatic consumers). Server-generated payloads are preserved intact.
 > This field is **not** sanitized or
 > fenced — re-injecting `structuredContent.message` directly into a

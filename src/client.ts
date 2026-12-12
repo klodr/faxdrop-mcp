@@ -168,7 +168,8 @@ export class FaxDropClient {
         reader.releaseLock();
       }
     }
-    const text = Buffer.concat(chunks, size).toString("utf8");
+    // TextDecoder strips a leading BOM, as res.text() did.
+    const text = new TextDecoder().decode(Buffer.concat(chunks, size));
     let json: unknown;
     if (text) {
       try {

@@ -50,6 +50,8 @@ jobs:
           name: bundle-inputs
           path: dist/
           if-no-files-found: error
+          # A full rerun must replace the earlier attempt, not sit beside it.
+          overwrite: true
 
   bundle-analysis:
     name: Bundle Analysis

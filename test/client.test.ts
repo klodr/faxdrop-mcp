@@ -485,6 +485,13 @@ describe("FaxDropClient response size limit", () => {
       expect(sent).toBeLessThanOrEqual(4);
     },
   );
+  it("accepts a JSON body that starts with a byte order mark", async () => {
+    global.fetch = vi.fn(async () => new Response('\ufeff{"id":"fax_1"}')) as typeof fetch;
+    await expect(new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1")).resolves.toEqual({
+      id: "fax_1",
+    });
+  });
+
   it("accepts exactly 1 MiB and decodes UTF-8 across chunks", async () => {
     const json = JSON.stringify({ message: "é" + "a".repeat(1024 * 1024 - 16) });
     const bytes = new TextEncoder().encode(json);
