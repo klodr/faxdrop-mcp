@@ -160,16 +160,19 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
             server,
             `Re-send ${opened.filename} to ${gate.e164}? ${reservation.reason}`,
           );
-          if (failure) return errorResult({ message: failure });
+          if (failure)
+            return errorResult({ error_type: "duplicate_not_confirmed", message: failure });
           reservation = reserveSend(opened.bytes, gate.e164, window, true);
         }
       } catch {
         return errorResult({
+          error_type: "send_history_unavailable",
           message:
             "Cannot reserve send history. Check state directory permissions and locks, then retry; nothing was sent.",
         });
       }
-      if ("reason" in reservation) return errorResult({ message: reservation.reason });
+      if ("reason" in reservation)
+        return errorResult({ error_type: "duplicate_send", message: reservation.reason });
       let data;
       try {
         data = await client.sendFax({
@@ -180,7 +183,12 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
         });
       } catch (error) {
         if (error instanceof FaxDropError && error.status >= 400 && error.status < 500) {
-          reservation.release();
+          try {
+            reservation.release();
+          } catch (cleanupError) {
+            // Keep the reservation (fail closed) and surface the API rejection.
+            console.error("[send-history] release failed:", (cleanupError as Error).message);
+          }
         }
         throw error;
       }
@@ -231,6 +239,7 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
         );
         if (failure)
           return errorResult({
+            error_type: "pair_not_confirmed",
             message: failure,
             hint: "The operator can add this exact number to paired.json by hand, or retry with MCP form elicitation support.",
           });

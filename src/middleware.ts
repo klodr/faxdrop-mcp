@@ -390,6 +390,7 @@ export function wrapToolHandler<TArgs>(
       if (!hasWrittenIntent) {
         return {
           content: [{ type: "text", text: "Audit log could not be written; nothing was sent." }],
+          structuredContent: { error_type: "audit_unavailable" },
           isError: true,
         };
       }

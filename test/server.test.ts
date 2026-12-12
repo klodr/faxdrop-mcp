@@ -281,7 +281,7 @@ describe("Tools wired through the server", () => {
     })) as unknown as typeof fetch;
   }
 
-  async function callTool(toolName: string, args: Record<string, unknown>, confirm = false) {
+  async function callTool(toolName: string, args: Record<string, unknown>, confirm = true) {
     const server = createServer({ apiKey: "fd_live_test", log: () => {} });
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client(
@@ -423,13 +423,9 @@ describe("Tools wired through the server", () => {
     process.env.FAXDROP_MCP_NUMBER_GATE = "pairing";
     process.env.FAXDROP_MCP_STATE_DIR = tmpDir;
     try {
-      const result = (await callTool(
-        "faxdrop_pair_number",
-        {
-          recipientNumber: "+18005551212",
-        },
-        true,
-      )) as { content: { type: string; text: string }[]; isError?: boolean };
+      const result = (await callTool("faxdrop_pair_number", {
+        recipientNumber: "+18005551212",
+      })) as { content: { type: string; text: string }[]; isError?: boolean };
       expect(result.isError).toBeFalsy();
       expect(result.content[0].text).toContain('"paired": "+18005551212"');
       expect(result.content[0].text).toContain('"country": "US"');

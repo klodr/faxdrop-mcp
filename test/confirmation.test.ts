@@ -47,7 +47,7 @@ describe("human elicitation and duplicate dispatch", () => {
       recipientNumber: "+10000000000",
       filePath: join(directory, "document.pdf"),
       senderName: "Test",
-      senderEmail: "test@example.com",
+      senderEmail: "test@users.noreply.github.com",
     };
     api = new FaxDropClient({ apiKey: "test" });
     vi.spyOn(api, "sendFax").mockResolvedValue({ faxId: "test", status: "queued" });
@@ -90,6 +90,17 @@ describe("human elicitation and duplicate dispatch", () => {
     expect(result.isError).toBe(true);
     expect(existsSync(join(directory, "paired.json"))).toBe(false);
   });
+  it("keeps the API rejection when releasing the reservation fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(api, "sendFax").mockImplementation(() => {
+      writeFileSync(join(directory, "send-history.json"), "corrupt");
+      return Promise.reject(new FaxDropError("No credits", 402, "payment_required"));
+    });
+    await connect();
+    const result = await client.callTool({ name: "faxdrop_send_fax", arguments: args });
+    expect(result.structuredContent).toMatchObject({ error_type: "payment_required" });
+  });
+
   it("fails closed without support and gives manual pairing instructions", async () => {
     await connect("accept", true, false);
     const result = await client.callTool({
