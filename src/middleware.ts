@@ -9,7 +9,7 @@ limits (10/min, 100/h, 500/day with X-RateLimit-* headers) and returns
 import { appendFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { FaxDropError } from "./client.js";
-import { sanitizeForLlm } from "./sanitize.js";
+import { sanitizeForLlm, stripControl } from "./sanitize.js";
 
 /**
 Tools that mutate state outside the in-memory tool handler (sending a
@@ -208,17 +208,19 @@ function isInForbiddenSystemRoot(path: string): boolean {
   return AUDIT_LOG_FORBIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
+// Preserve the existing exported audit helper name while reporting append success.
+// eslint-disable-next-line unicorn/consistent-boolean-name
 export function logAudit(
   toolName: string,
   args: unknown,
-  result: "ok" | "dry-run" | "error",
+  result: "intent" | "ok" | "dry-run" | "error",
   response?: unknown,
-): void {
+): boolean {
   const path = process.env.FAXDROP_MCP_AUDIT_LOG;
-  if (!path) return;
+  if (!path) return true;
   if (!isAbsolute(path)) {
     console.error(`[audit] FAXDROP_MCP_AUDIT_LOG must be an absolute path; got: ${path}`);
-    return;
+    return false;
   }
   if (isInForbiddenSystemRoot(path)) {
     console.error(
@@ -226,7 +228,7 @@ export function logAudit(
         `(${AUDIT_LOG_FORBIDDEN_PREFIXES.join(", ")}); got: ${path}. ` +
         `Use a path under $HOME or another writable user-owned directory.`,
     );
-    return;
+    return false;
   }
   const entry = JSON.stringify({
     ts: new Date().toISOString(),
@@ -239,8 +241,10 @@ export function logAudit(
   });
   try {
     appendFileSync(path, entry + "\n", { mode: 0o600 });
+    return true;
   } catch (error) {
     console.error(`[audit] failed to write to ${path}:`, (error as Error).message);
+    return false;
   }
 }
 
@@ -314,8 +318,11 @@ export function apiStructuredContent(data: unknown): Record<string, unknown> {
     const value = (data as Record<string, unknown>)[key];
     if (value === null) out[key] = null;
     else if (typeof value === type || (key === "status" && typeof value === "number")) {
-      if (typeof value === "string") out[key] = value.slice(0, 16_384);
-      else if (typeof value !== "number" || Number.isFinite(value)) out[key] = value;
+      if (typeof value === "string") {
+        out[key] = ["message", "hint", "error"].includes(key)
+          ? stripControl(value.slice(0, 16_384))
+          : value.slice(0, 16_384);
+      } else if (typeof value !== "number" || Number.isFinite(value)) out[key] = value;
     }
   }
   return out;
@@ -338,7 +345,8 @@ Wrap a tool handler with dry-run + audit + FaxDrop error mapping.
 
 - Dry-run: when FAXDROP_MCP_DRY_RUN=true, write tools return a mock
   response without calling FaxDrop (sensitive args redacted).
-- Audit: writes a JSONL entry to FAXDROP_MCP_AUDIT_LOG (if set, absolute
+- Audit: requires a JSONL intent before write handlers, then logs the outcome
+  best-effort to FAXDROP_MCP_AUDIT_LOG (if set, absolute
   path, file mode 0o600, sensitive fields redacted).
 - Error mapping: FaxDropError is returned as a clean isError:true response
   with type/hint/retry-after surfaced to the caller. Other errors propagate.
@@ -367,6 +375,24 @@ export function wrapToolHandler<TArgs>(
         content: [{ type: "text", text: sanitizeForLlm(JSON.stringify(dryPayload, null, 2)) }],
         structuredContent: dryPayload,
       };
+    }
+
+    if (isWriteOp && process.env.FAXDROP_MCP_AUDIT_LOG) {
+      let hasWrittenIntent = false;
+      try {
+        hasWrittenIntent = logAudit(toolName, args, "intent");
+      } catch (error) {
+        console.error(
+          `[middleware] audit intent failed for ${toolName}:`,
+          (error as Error).message,
+        );
+      }
+      if (!hasWrittenIntent) {
+        return {
+          content: [{ type: "text", text: "Audit log could not be written; nothing was sent." }],
+          isError: true,
+        };
+      }
     }
 
     try {

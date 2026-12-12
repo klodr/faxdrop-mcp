@@ -1,3 +1,4 @@
+import * as fsPromises from "node:fs/promises";
 import {
   constants as fsConstants,
   mkdtempSync,
@@ -10,6 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _resetOutboxCache } from "../src/file-jail.js";
 import { FileIoError, openInsideOutbox } from "../src/file-io.js";
+
+vi.mock("node:fs/promises", async (original) => ({
+  ...(await original<typeof import("node:fs/promises")>()),
+}));
 
 describe("openInsideOutbox", () => {
   let tmpDir: string;
@@ -34,6 +39,46 @@ describe("openInsideOutbox", () => {
     expect(opened.bytes.toString()).toBe("%PDF-1.4\n%fake\n");
     expect(opened.filename).toBe("doc.pdf");
     expect(opened.mimeType).toBe("application/pdf");
+  });
+
+  it("rejects a replacement inode after opening and closes the handle", async () => {
+    const originalOpen = fsPromises.open;
+    let closeSpy: ReturnType<typeof vi.spyOn>;
+    const spy = vi.spyOn(fsPromises, "open").mockImplementationOnce(async (...args) => {
+      const handle = await originalOpen(...args);
+      closeSpy = vi.spyOn(handle, "close");
+      await fsPromises.rename(pdfPath, join(tmpDir, "old.pdf"));
+      await fsPromises.writeFile(pdfPath, "%PDF-replacement");
+      return handle;
+    });
+    try {
+      await expect(openInsideOutbox(pdfPath)).rejects.toThrow("cannot verify the outbox jail");
+      expect(closeSpy!).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("rejects an ancestor redirected outside the jail after opening", async () => {
+    const nested = join(tmpDir, "nested");
+    await fsPromises.mkdir(nested);
+    const path = join(nested, "doc.pdf");
+    await fsPromises.writeFile(path, "%PDF-original");
+    const outside = await fsPromises.mkdtemp(join(tmpdir(), "fax-outside-"));
+    await fsPromises.writeFile(join(outside, "doc.pdf"), "%PDF-outside");
+    const originalOpen = fsPromises.open;
+    const spy = vi.spyOn(fsPromises, "open").mockImplementationOnce(async (...args) => {
+      const handle = await originalOpen(...args);
+      await fsPromises.rename(nested, join(tmpDir, "moved"));
+      await fsPromises.symlink(outside, nested);
+      return handle;
+    });
+    try {
+      await expect(openInsideOutbox(path)).rejects.toThrow("cannot verify the outbox jail");
+    } finally {
+      spy.mockRestore();
+      await fsPromises.rm(outside, { recursive: true, force: true });
+    }
   });
 
   it("rejects a relative path", async () => {

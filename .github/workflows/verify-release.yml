@@ -97,6 +97,7 @@ jobs:
                --connect-timeout 10 --max-time 120 \
                -O "$TARBALL_URL"
           TARBALL=$(basename "$TARBALL_URL")
+          printf 'verified_tarball=%s/verify-tmp/%s\n' "$GITHUB_WORKSPACE" "$TARBALL" >> "$GITHUB_ENV"
           ACTUAL_SHA=$(sha1sum "$TARBALL" | awk '{print $1}')
           if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
             echo "ERROR: tarball SHA-1 mismatch (expected $EXPECTED_SHA, got $ACTUAL_SHA)" >&2
@@ -213,3 +214,12 @@ jobs:
             --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/${TAG}" \
             --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
             verify-assets/index.js
+
+      - name: Compare npm build with signed release asset
+        # release.yml publishes the same build it signs, with no rebuild.
+        # Stream only the requested member to a fresh directory: archive
+        # paths and links never control where extracted bytes are written.
+        run: |
+          EXTRACT_DIR=$(mktemp -d)
+          tar -xOzf "$verified_tarball" -- package/dist/index.js > "$EXTRACT_DIR/index.js"
+          cmp "$EXTRACT_DIR/index.js" verify-assets/index.js

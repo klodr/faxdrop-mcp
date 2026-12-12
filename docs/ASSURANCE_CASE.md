@@ -128,3 +128,12 @@ Mapped to [CWE](https://cwe.mitre.org/) and [OWASP Top 10](https://owasp.org/Top
 
 Outstanding weaknesses are listed transparently in
 [SECURITY.md → What this MCP does NOT protect against](../.github/SECURITY.md#what-this-mcp-does-not-protect-against).
+
+Pairing and duplicate-send overrides are enforced through MCP form elicitation,
+requiring human acceptance and a true boolean; model arguments cannot approve.
+Send history reserves hashes and recipients under a state-file lock before
+network dispatch and retains unknown outcomes. Corrupt history requires explicit
+confirmation before backup/rebuild. Open file descriptors are compared by dev/ino
+to a freshly resolved, jailed path before reading. This narrows the race window
+without eliminating concurrent ancestor changes. Structured provider free text
+is control-stripped as well as sanitised/fenced in the text channel.

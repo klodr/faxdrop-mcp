@@ -109,7 +109,10 @@ describe("Middleware", () => {
         const wrapped = wrapToolHandler("faxdrop_send_fax", handler);
         const result = await wrapped({});
         expect(result.isError).toBe(true);
-        const entry = JSON.parse(readFileSync(auditPath, "utf8").trim()) as Record<string, unknown>;
+        const entry = JSON.parse(readFileSync(auditPath, "utf8").trim().split("\n")[1]) as Record<
+          string,
+          unknown
+        >;
         expect(entry.tool).toBe("faxdrop_send_fax");
         expect(entry.result).toBe("error");
       } finally {
@@ -437,6 +440,48 @@ describe("Middleware", () => {
       delete process.env.FAXDROP_MCP_AUDIT_LOG;
       rmSync(tmpDir, { recursive: true, force: true });
     });
+
+    it("writes a redacted intent before calling the handler", async () => {
+      process.env.FAXDROP_MCP_AUDIT_LOG = auditPath;
+      const handler = vi.fn(async () => {
+        const entry = JSON.parse(readFileSync(auditPath, "utf8").trim()) as Record<string, unknown>;
+        expect(entry.result).toBe("intent");
+        expect(entry.args).toEqual({
+          recipientNumber: "+10000000000",
+          coverNote: "[ELIDED:6 chars]",
+          apiKey: "[REDACTED]",
+        });
+        return { content: [{ type: "text" as const, text: "sent" }] };
+      });
+      await wrapToolHandler(
+        "faxdrop_send_fax",
+        handler,
+      )({ recipientNumber: "+10000000000", coverNote: "secret", apiKey: "secret" });
+      expect(handler).toHaveBeenCalledOnce();
+      expect(readFileSync(auditPath, "utf8").trim().split("\n")).toHaveLength(2);
+    });
+
+    it.each(["relative/audit.log", "/etc/faxdrop.log", "missing-parent"])(
+      "blocks writes when the intent cannot be logged: %s",
+      async (path) => {
+        process.env.FAXDROP_MCP_AUDIT_LOG =
+          path === "missing-parent" ? join(tmpDir, "missing", "audit.log") : path;
+        const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+          const handler = vi.fn(async () => ({
+            content: [{ type: "text" as const, text: "sent" }],
+          }));
+          const result = await wrapToolHandler("faxdrop_send_fax", handler)({});
+          expect(handler).not.toHaveBeenCalled();
+          expect(result.isError).toBe(true);
+          expect(result.content[0].text).toContain(
+            "Audit log could not be written; nothing was sent",
+          );
+        } finally {
+          spy.mockRestore();
+        }
+      },
+    );
 
     it("logs an 'ok' audit entry on a successful write call", async () => {
       process.env.FAXDROP_MCP_AUDIT_LOG = auditPath;
