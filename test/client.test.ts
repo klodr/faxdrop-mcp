@@ -17,8 +17,9 @@ function mockFetch(response: {
     ok: response.ok,
     status: response.status,
     statusText: response.statusText ?? (response.ok ? "OK" : "Error"),
-    text: async () =>
+    body: new Response(
       typeof response.body === "string" ? response.body : JSON.stringify(response.body),
+    ).body,
     headers: { get: (k: string) => response.headers?.[k.toLowerCase()] ?? null },
   })) as unknown as typeof fetch;
 }
@@ -53,7 +54,7 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => JSON.stringify({ id: "fax_abc", status: "completed" }),
+        body: new Response(JSON.stringify({ id: "fax_abc", status: "completed" })).body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -76,7 +77,7 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => "{}",
+        body: new Response("{}").body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -96,7 +97,8 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => JSON.stringify({ success: true, faxId: "fax_xyz", status: "queued" }),
+        body: new Response(JSON.stringify({ success: true, faxId: "fax_xyz", status: "queued" }))
+          .body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -138,7 +140,7 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => JSON.stringify({ success: true, faxId: "fax_full" }),
+        body: new Response(JSON.stringify({ success: true, faxId: "fax_full" })).body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -167,8 +169,9 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () =>
+        body: new Response(
           JSON.stringify({ success: true, faxId: "fax_q", deliveryEmail: "suppressed" }),
+        ).body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -187,8 +190,9 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () =>
+        body: new Response(
           JSON.stringify({ success: true, faxId: "fax_e", deliveryEmail: "enabled" }),
+        ).body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -207,7 +211,7 @@ describe("FaxDropClient", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => JSON.stringify({ success: true, faxId: "fax_n" }),
+        body: new Response(JSON.stringify({ success: true, faxId: "fax_n" })).body,
         headers: { get: () => null },
       };
     }) as unknown as typeof fetch;
@@ -309,7 +313,7 @@ describe("FaxDropClient", () => {
       ok: true,
       status: 200,
       statusText: "OK",
-      text: async () => "",
+      body: new Response("").body,
       headers: { get: () => null },
     })) as unknown as typeof fetch;
     const client = new FaxDropClient({ apiKey: "k" });
@@ -327,7 +331,8 @@ describe('FaxDropClient — redirect: "manual" SSRF gate', () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        text: async () => JSON.stringify({ id: "fax_abc", status: "queued" }),
+        body: new Response(JSON.stringify({ id: "fax_abc", status: "queued" })).body,
+        headers: new Headers(),
       };
     }) as unknown as typeof fetch;
 
@@ -435,3 +440,105 @@ describe("FaxDropError", () => {
     expect(JSON.stringify(json)).not.toContain("leak-me");
   });
 });
+
+describe("FaxDropClient response size limit", () => {
+  it("rejects an oversized Content-Length before reading and cancels the body", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    global.fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          headers: { "content-length": String(1024 * 1024 + 1) },
+        }),
+    ) as typeof fetch;
+    await expect(new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1")).rejects.toMatchObject({
+      name: "FaxDropError",
+      message: "FaxDrop API response exceeds 1 MiB",
+    });
+    expect(cancel).toHaveBeenCalled();
+  });
+  it.each([undefined, "1"])(
+    "caps chunked bodies regardless of Content-Length %s",
+    async (length) => {
+      const cancel = vi.fn();
+      let sent = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new Uint8Array(512 * 1024));
+          sent++;
+        },
+        cancel,
+      });
+      global.fetch = vi.fn(
+        async () =>
+          new Response(body, {
+            status: 500,
+            headers: length ? { "content-length": length } : {},
+          }),
+      ) as typeof fetch;
+      await expect(new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1")).rejects.toMatchObject({
+        status: 500,
+        errorType: "invalid_response",
+        message: "FaxDrop API response exceeds 1 MiB",
+      });
+      expect(cancel).toHaveBeenCalled();
+      expect(sent).toBeLessThanOrEqual(4);
+    },
+  );
+  it("accepts a JSON body that starts with a byte order mark", async () => {
+    global.fetch = vi.fn(async () => new Response('\ufeff{"id":"fax_1"}')) as typeof fetch;
+    await expect(new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1")).resolves.toEqual({
+      id: "fax_1",
+    });
+  });
+
+  it("accepts exactly 1 MiB and decodes UTF-8 across chunks", async () => {
+    const json = JSON.stringify({ message: "é" + "a".repeat(1024 * 1024 - 16) });
+    const bytes = new TextEncoder().encode(json);
+    expect(bytes.byteLength).toBe(1024 * 1024);
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 13));
+        controller.enqueue(bytes.slice(13));
+        controller.close();
+      },
+    });
+    global.fetch = vi.fn(async () => new Response(body)) as typeof fetch;
+    await expect(new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1")).resolves.toEqual(
+      JSON.parse(json),
+    );
+  });
+  it("keeps the timeout active while reading the body", async () => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    global.fetch = vi.fn(
+      async (_url, init) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+            },
+          }),
+        ),
+    ) as typeof fetch;
+    try {
+      const pending = new FaxDropClient({ apiKey: "k" }).getFaxStatus("fax_1");
+      const assertion = expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await assertion;
+      expect(timeout).toHaveBeenCalledWith(60_000);
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
+// HTTP is mocked; DNS must also stay deterministic and offline.
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]),
+}));
