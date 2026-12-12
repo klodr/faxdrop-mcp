@@ -205,8 +205,7 @@ function getPairedFile(): string {
   return join(getStateDirectory(), "paired.json");
 }
 
-const pairedState: { cache: Set<string> | null; isLoaded: boolean } = {
-  cache: null,
+const pairedState = {
   // Distinguishes "loaded as empty" from "load failed" (see comment below).
   isLoaded: false,
 };
@@ -216,15 +215,14 @@ const pairedState: { cache: Set<string> | null; isLoaded: boolean } = {
 // on disk.
 
 function loadPaired(): Set<string> {
-  if (pairedState.cache) return pairedState.cache;
+  // Always re-read: operator revocations take effect without a restart.
   const file = getPairedFile();
   try {
     const raw = readFileSync(file, "utf8");
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) {
-      pairedState.cache = new Set(parsed);
       pairedState.isLoaded = true;
-      return pairedState.cache;
+      return new Set(parsed);
     }
     console.error(`[phone-gate] paired.json has unexpected shape; ignoring.`);
     // Treat malformed-but-readable file as empty + loaded — re-writing it is
@@ -241,8 +239,7 @@ function loadPaired(): Set<string> {
       pairedState.isLoaded = false;
     }
   }
-  pairedState.cache = new Set<string>();
-  return pairedState.cache;
+  return new Set<string>();
 }
 
 export function isPaired(e164: string): boolean {
@@ -347,7 +344,7 @@ a different number between our loadPaired() and the rename does NOT
 get clobbered), unions, writes, renames, releases.
 */
 export function pairNumber(e164: string): void {
-  // `isPaired` loads the cache; a failed load leaves it empty, so it cannot
+  // `isPaired` re-reads disk; a failed load leaves it empty, so it cannot
   // short-circuit before the `isLoaded` guard below.
   if (isPaired(e164)) return;
   if (!pairedState.isLoaded) {
@@ -357,7 +354,6 @@ export function pairNumber(e164: string): void {
       `Cannot pair ${e164}: paired.json could not be read (see earlier error). Refusing to overwrite.`,
     );
   }
-  const set = loadPaired();
 
   const file = getPairedFile();
   // mkdir mode 0o700 so the dir itself is owner-only.
@@ -379,13 +375,11 @@ export function pairNumber(e164: string): void {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    // Build a snapshot (live cache is mutated only after rename succeeds —
-    // otherwise the in-memory allow-list would diverge from disk on failure).
-    const next = new Set<string>([...onDisk, ...set, e164]);
+    // Only disk state under the lock may be carried forward.
+    const next = new Set<string>([...onDisk, e164]);
     const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(tmp, JSON.stringify([...next].toSorted(compareCodeUnits)), { mode: 0o600 });
     renameSync(tmp, file);
-    pairedState.cache = next;
   } finally {
     releaseLock(lockPath, lockFd);
   }
@@ -437,9 +431,8 @@ export function validateAll(input: string): GateResult {
 }
 
 /**
-Test-only: reset the in-memory cache.
+Test-only: reset the last-read state.
 */
 export function _resetPairedCache(): void {
-  pairedState.cache = null;
   pairedState.isLoaded = false;
 }

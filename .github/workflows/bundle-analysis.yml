@@ -3,12 +3,8 @@ name: Bundle Analysis
 # Codecov Bundle Analysis. Tracks the size of `dist/index.js` (the
 # tsup/esbuild ESM output we publish to npm) over time so a PR that
 # accidentally adds a heavy dependency or stops tree-shaking surfaces
-# in the Codecov "Bundles" tab. Read-only on this repo's permissions
-# beyond contents:read; the upload uses the SAME `CODECOV_TOKEN`
-# secret the coverage upload in `ci.yml` already consumes — Codecov's
-# repo upload token is feature-agnostic (covers coverage, bundle
-# analysis, and test analytics from a single secret), so no new
-# secret to provision.
+# in the Codecov "Bundles" tab. PR code builds without OIDC permission;
+# only the isolated upload job can request a token.
 
 on:
   push:
@@ -23,15 +19,14 @@ on:
 
 permissions:
   contents: read
-  id-token: write # OIDC tokenless upload to Codecov
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  bundle-analysis:
-    name: Bundle Analysis
+  build:
+    name: Build bundle
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -49,14 +44,42 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Save bundle inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-inputs
+          path: dist/
+          if-no-files-found: error
+
+  bundle-analysis:
+    name: Bundle Analysis
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Require successful build
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: test "$BUILD_RESULT" = success
+
+      # No checkout or execution of PR code: only the built bundle comes in.
+      # No download-artifact SHA exists in this repo; use the runner's CLI.
+      - name: Download bundle inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh run download "$RUN_ID" --name bundle-inputs --dir dist
+
       - name: Upload bundle stats to Codecov (OIDC, tokenless)
-        # OIDC tokenless upload — the job claims `id-token: write` above,
-        # codecov auto-detects GitHub Actions and exchanges the OIDC token
-        # for an upload credential. Aligned with ci.yml's coverage upload.
-        # Pinned version: a floating `npx @codecov/bundle-analyzer` would
-        # bypass package-lock determinism and pull whatever is published at
-        # CI time. The chosen version is bumped via Dependabot's npm group.
+        env:
+          # Without a checkout the analyzer cannot resolve the PR head itself.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          printf '{"oidc":{"useGitHubOIDC":true},"uploadOverrides":{"sha":"%s"}}\n' "$HEAD_SHA" > codecov-bundle.json
           npx @codecov/bundle-analyzer@2.0.1 dist \
             --config-file=codecov-bundle.json \
             --bundle-name faxdrop-mcp

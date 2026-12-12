@@ -97,8 +97,10 @@ the maintainer commits to, and limits that callers must account for.
 
 > **Note on `structuredContent`**: every tool response carries both a
 > sanitized + fenced `content[0].text` (safe for direct LLM display)
-> AND a raw `structuredContent` field (the parsed JSON, for
-> programmatic consumers). The raw field is **not** sanitized or
+> AND a bounded `structuredContent` field (documented provider fields with
+> primitive types and strings capped at 16 KiB, for
+> programmatic consumers). Server-generated payloads are preserved intact.
+> This field is **not** sanitized or
 > fenced — re-injecting `structuredContent.message` directly into a
 > downstream LLM prompt would bypass the fence. Use `content[0].text`
 > for display; treat `structuredContent` as untrusted data.

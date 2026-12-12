@@ -197,6 +197,22 @@ describe("phone-gate", () => {
   });
 
   describe("paired.json storage", () => {
+    it("honours removal after loading the paired list", () => {
+      pairNumber("+12125551234");
+      expect(isPaired("+12125551234")).toBe(true);
+      writeFileSync(join(stateDir, "paired.json"), "[]");
+      expect(isPaired("+12125551234")).toBe(false);
+    });
+
+    it("does not resurrect a revoked number when pairing another", () => {
+      pairNumber("+12125551234");
+      writeFileSync(join(stateDir, "paired.json"), "[]");
+      pairNumber("+13105551111");
+      expect(JSON.parse(readFileSync(join(stateDir, "paired.json"), "utf8"))).toEqual([
+        "+13105551111",
+      ]);
+    });
+
     // POSIX-only: chmodSync + statSync().mode are unreliable on Windows
     // (libuv only toggles the read-only attribute; mode bits are fabricated).
     // The hardening behaviors themselves still work on Windows, but the tests
@@ -244,10 +260,13 @@ describe("phone-gate", () => {
       const file = join(stateDir, "paired.json");
       writeFileSync(file, JSON.stringify(["+18005551212"]));
       const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(isPaired("+18005551212")).toBe(true);
+      // Even after a successful load, chmod 0 must revoke authorization.
       // chmod 0 → readFileSync raises EACCES.
       chmodSync(file, 0o000);
       try {
-        // First isPaired triggers loadPaired → EACCES → pairedLoaded stays false.
+        expect(isPaired("+18005551212")).toBe(false);
+        // A failed re-read must not permit authorization or writing.
         expect(isPaired("+12125551234")).toBe(false);
         expect(errSpy).toHaveBeenCalledWith(expect.stringContaining("failed to read"));
         // pairNumber must throw now, NOT silently overwrite the unreadable file.

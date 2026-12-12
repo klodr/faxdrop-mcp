@@ -281,6 +281,46 @@ function safeLogAudit(
   }
 }
 
+// Documented provider fields only. Local tool payloads bypass this projection.
+// Strings remain untrusted; 16 KiB accommodates long status URLs and messages.
+export function apiStructuredContent(data: unknown): Record<string, unknown> {
+  const fields: Record<string, string> = {
+    success: "boolean",
+    ok: "boolean",
+    faxId: "string",
+    id: "string",
+    status: "string",
+    statusUrl: "string",
+    deliveryEmail: "string",
+    recipientNumber: "string",
+    pages: "number",
+    completedAt: "string",
+    error: "string",
+    errorCode: "number",
+    errorType: "string",
+    pagesSent: "number",
+    field: "string",
+    retryable: "boolean",
+    error_type: "string",
+    message: "string",
+    hint: "string",
+    retry_after: "number",
+    retryAfter: "number",
+  };
+  const out: Record<string, unknown> = {};
+  if (!data || typeof data !== "object" || Array.isArray(data)) return out;
+  for (const [key, type] of Object.entries(fields)) {
+    if (!Object.hasOwn(data, key)) continue;
+    const value = (data as Record<string, unknown>)[key];
+    if (value === null) out[key] = null;
+    else if (typeof value === type || (key === "status" && typeof value === "number")) {
+      if (typeof value === "string") out[key] = value.slice(0, 16_384);
+      else if (typeof value !== "number" || Number.isFinite(value)) out[key] = value;
+    }
+  }
+  return out;
+}
+
 export type ToolResult = {
   content: { type: "text"; text: string }[];
   /**
@@ -369,7 +409,7 @@ export function wrapToolHandler<TArgs>(
               ),
             },
           ],
-          structuredContent: errorPayload,
+          structuredContent: apiStructuredContent(errorPayload),
           isError: true,
         };
       }

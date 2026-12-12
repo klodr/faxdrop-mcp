@@ -273,7 +273,7 @@ describe("Tools wired through the server", () => {
       ok: true,
       status: 200,
       statusText: "OK",
-      text: async () => JSON.stringify(body),
+      body: new Response(JSON.stringify(body)).body,
       headers: { get: () => null },
     })) as unknown as typeof fetch;
   }
@@ -325,8 +325,9 @@ describe("Tools wired through the server", () => {
       ok: true,
       status: 200,
       statusText: "OK",
-      text: async () =>
+      body: new Response(
         JSON.stringify({ success: true, faxId: "fax_d", deliveryEmail: "suppressed" }),
+      ).body,
       headers: { get: () => null },
     }));
     global.fetch = fetchSpy as unknown as typeof fetch;
@@ -353,7 +354,9 @@ describe("Tools wired through the server", () => {
       ok: true,
       status: 200,
       statusText: "OK",
-      text: async () => JSON.stringify({ success: true, faxId: "fax_e", deliveryEmail: "enabled" }),
+      body: new Response(
+        JSON.stringify({ success: true, faxId: "fax_e", deliveryEmail: "enabled" }),
+      ).body,
       headers: { get: () => null },
     }));
     global.fetch = fetchSpy as unknown as typeof fetch;
@@ -478,7 +481,15 @@ describe("Tools wired through the server", () => {
       ok: true,
       status: 200,
       statusText: "OK",
-      text: async () => JSON.stringify({ id: "fax_zzz", status: "completed", pages: 4 }),
+      body: new Response(
+        JSON.stringify({
+          id: "fax_zzz",
+          status: "completed",
+          pages: 4,
+          recipientNumber: { unexpected: "nested" },
+          completedAt: "x".repeat(20000),
+        }),
+      ).body,
       headers: { get: () => null },
     }));
     global.fetch = fetchSpy as unknown as typeof fetch;
@@ -495,11 +506,18 @@ describe("Tools wired through the server", () => {
       content: { type: string; text: string }[];
       structuredContent?: Record<string, unknown>;
     };
-    expect(second.structuredContent).toMatchObject({
+    expect(second.structuredContent).toEqual({
+      id: "fax_zzz",
       status: "completed",
       pages: 4,
+      completedAt: "x".repeat(16384),
       _cached: true,
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+// HTTP is mocked; DNS must also stay deterministic and offline.
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]),
+}));
