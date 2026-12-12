@@ -10,6 +10,13 @@ which calls for a new major version, is a tool removed or renamed, a parameter
 that becomes required, or an output format or configuration that is no longer
 compatible.
 
+## [1.0.1](https://github.com/klodr/faxdrop-mcp/compare/v1.0.0...v1.0.1) (2026-12-12)
+
+
+### Changed
+
+* **deps:** bump eslint and type packages ([#340](https://github.com/klodr/faxdrop-mcp/issues/340)) ([8b8060f](https://github.com/klodr/faxdrop-mcp/commit/8b8060f03cbb948d86405ef1831070c18b5bdb12))
+
 ## [1.0.0](https://github.com/klodr/faxdrop-mcp/compare/v0.12.6...v1.0.0) (2026-12-11)
 
 
