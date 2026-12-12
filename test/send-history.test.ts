@@ -43,6 +43,44 @@ describe("persistent send reservations", () => {
     reserveSend(bytes, number, 0);
     expect(readdirSync(directory)).toEqual([]);
   });
+  it("distinguishes confirmed reservations made in the same millisecond", () => {
+    vi.spyOn(Date, "now").mockReturnValue(100_000);
+    const first = reserveSend(bytes, number, 60_000);
+    const second = reserveSend(bytes, number, 60_000, true);
+    const path = join(directory, "send-history.json");
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject([
+      { recipientNumber: number, timestamp: 100_000 },
+      { recipientNumber: number, timestamp: 100_001 },
+    ]);
+    if (!("release" in first) || !("release" in second))
+      throw new Error("Expected both reservations to succeed");
+    second.release();
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject([
+      { recipientNumber: number, timestamp: 100_000 },
+    ]);
+    first.release();
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual([]);
+  });
+
+  it("returns a callable no-op release when duplicate protection is disabled", () => {
+    const reservation = reserveSend(bytes, number, 0);
+    expect(reservation).toHaveProperty("release");
+    if (!("release" in reservation)) throw new Error("Expected a disabled reservation");
+    reservation.release();
+    expect(readdirSync(directory)).toEqual([]);
+  });
+
+  it.each(["[null]", "[false]", "[42]", '["entry"]'])(
+    "refuses non-object history entries without modifying the history: %s",
+    (raw) => {
+      const path = join(directory, "send-history.json");
+      writeFileSync(path, raw);
+      expect(reserveSend(bytes, number, 60_000)).toHaveProperty("reason");
+      expect(readFileSync(path, "utf8")).toBe(raw);
+      expect(readdirSync(directory)).toEqual(["send-history.json"]);
+    },
+  );
+
   it.each(["not json", "{}", '[{"hash":"bad"}]'])(
     "preserves corrupt history until confirmation: %s",
     (raw) => {

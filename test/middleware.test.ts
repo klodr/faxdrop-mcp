@@ -483,6 +483,29 @@ describe("Middleware", () => {
       },
     );
 
+    it("blocks dispatch when serializing the audit intent throws", async () => {
+      process.env.FAXDROP_MCP_AUDIT_LOG = auditPath;
+      const circular: Record<string, unknown> = {};
+      circular.recipientNumber = circular;
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const handler = vi.fn(async () => ({
+          content: [{ type: "text" as const, text: "sent" }],
+        }));
+        const result = await wrapToolHandler("faxdrop_send_fax", handler)(circular);
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toEqual({ error_type: "audit_unavailable" });
+        expect(handler).not.toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledWith(
+          "[middleware] audit intent failed for faxdrop_send_fax:",
+          expect.any(String),
+        );
+        expect(() => readFileSync(auditPath)).toThrow();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it("logs an 'ok' audit entry on a successful write call", async () => {
       process.env.FAXDROP_MCP_AUDIT_LOG = auditPath;
       const handler = vi.fn(async () => ({

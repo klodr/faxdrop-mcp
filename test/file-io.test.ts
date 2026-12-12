@@ -59,6 +59,38 @@ describe("openInsideOutbox", () => {
     }
   });
 
+  it.each(["directory", "device"])(
+    "rejects a post-open %s mismatch and closes without reading",
+    async (mismatch) => {
+      const originalOpen = fsPromises.open;
+      let closeSpy: ReturnType<typeof vi.spyOn>;
+      let readSpy: ReturnType<typeof vi.spyOn>;
+      const spy = vi.spyOn(fsPromises, "open").mockImplementationOnce(async (...args) => {
+        const handle = await originalOpen(...args);
+        closeSpy = vi.spyOn(handle, "close");
+        readSpy = vi.spyOn(handle, "read");
+        const stat = await handle.stat();
+        vi.spyOn(handle, "stat").mockResolvedValue(
+          Object.assign(stat, {
+            ...(mismatch === "directory" ? { isFile: () => false } : { dev: stat.dev + 1 }),
+          }),
+        );
+        return handle;
+      });
+      try {
+        await expect(openInsideOutbox(pdfPath)).rejects.toMatchObject({
+          name: "FileIoError",
+          message: "File changed while opening; cannot verify the outbox jail.",
+          hint: "Place a stable regular file in the outbox and retry.",
+        });
+        expect(closeSpy!).toHaveBeenCalledOnce();
+        expect(readSpy!).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it("rejects an ancestor redirected outside the jail after opening", async () => {
     const nested = join(tmpDir, "nested");
     await fsPromises.mkdir(nested);
@@ -94,6 +126,16 @@ describe("openInsideOutbox", () => {
     await expect(openInsideOutbox(exe)).rejects.toMatchObject({
       name: "FileIoError",
       message: expect.stringContaining("Unsupported file type"),
+    });
+  });
+
+  it("reports an extensionless file as an unsupported type", async () => {
+    const path = join(tmpDir, "document");
+    writeFileSync(path, "%PDF-1.4");
+    await expect(openInsideOutbox(path)).rejects.toMatchObject({
+      name: "FileIoError",
+      message: "Unsupported file type: (none). Allowed: PDF, DOCX, JPEG, PNG.",
+      hint: "Convert the document to PDF first.",
     });
   });
 

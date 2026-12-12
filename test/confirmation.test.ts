@@ -16,7 +16,12 @@ import { FaxDropClient, FaxDropError } from "../src/client.js";
 import { apiStructuredContent } from "../src/middleware.js";
 import { textResult } from "../src/tools/_shared.js";
 import { registerFaxTools } from "../src/tools/fax.js";
+import * as sendHistory from "../src/send-history.js";
 import { _resetOutboxCache } from "../src/file-jail.js";
+
+vi.mock("../src/send-history.js", async (original) => ({
+  ...(await original<typeof import("../src/send-history.js")>()),
+}));
 
 vi.mock("../src/phone-gate.js", async (original) => ({
   ...(await original<typeof import("../src/phone-gate.js")>()),
@@ -192,6 +197,41 @@ describe("human elicitation and duplicate dispatch", () => {
       (await client.callTool({ name: "faxdrop_send_fax", arguments: args })).isError,
     ).toBeFalsy();
     expect(api.sendFax).toHaveBeenCalledOnce();
+  });
+
+  it("fails closed when the history directory cannot be created", async () => {
+    const stateFile = join(directory, "not-a-directory");
+    writeFileSync(stateFile, "occupied");
+    vi.stubEnv("FAXDROP_MCP_STATE_DIR", stateFile);
+    await connect();
+    const result = await client.callTool({ name: "faxdrop_send_fax", arguments: args });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({ error_type: "send_history_unavailable" });
+    expect(api.sendFax).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+    expect(readFileSync(stateFile, "utf8")).toBe("occupied");
+  });
+
+  it("fails closed if a confirmed reservation still returns a refusal", async () => {
+    const reserve = vi.spyOn(sendHistory, "reserveSend").mockReturnValue({
+      reason: "Reservation refused",
+    });
+    await connect();
+    const result = await client.callTool({ name: "faxdrop_send_fax", arguments: args });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      error_type: "duplicate_send",
+      message: "Reservation refused",
+    });
+    expect(reserve).toHaveBeenNthCalledWith(
+      2,
+      Buffer.from("%PDF-1.4 test"),
+      "+10000000000",
+      expect.any(Number),
+      true,
+    );
+    expect(requests).toHaveLength(1);
+    expect(api.sendFax).not.toHaveBeenCalled();
   });
 
   it("allows an explicitly confirmed resend", async () => {
