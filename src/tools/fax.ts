@@ -2,16 +2,18 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { defineTool, errorResult, textResult } from "./_shared.js";
 import { apiStructuredContent } from "../middleware.js";
-import { FaxDropClient } from "../client.js";
+import { FaxDropClient, FaxDropError } from "../client.js";
 import { FileIoError, openInsideOutbox } from "../file-io.js";
 import {
   getMode,
+  isPaired,
   isValidE164,
   pairNumber,
   validateAll,
   validateTypeAndCountry,
 } from "../phone-gate.js";
 import { getCachedStatus, maybeCacheStatus } from "../status-cache.js";
+import { duplicateWindowMs, reserveSend } from "../send-history.js";
 // FAX_NUMBER and EMAIL are defined in the standalone schemas module so
 // the prompt layer can reuse them without importing the tool runtime.
 import { EMAIL, FAX_NUMBER } from "../schemas.js";
@@ -24,6 +26,30 @@ const SENDER_PHONE = z
     error: "Must be a valid international (E.164) phone number: + then country code and number",
   })
   .describe("Sender callback number shown on the cover page (E.164 format).");
+
+async function confirm(server: McpServer, message: string): Promise<string | undefined> {
+  if (!server.server.getClientCapabilities()?.elicitation) {
+    return "Client does not support MCP elicitation. Use a client with form elicitation support.";
+  }
+  try {
+    const result = await server.server.elicitInput(
+      {
+        mode: "form",
+        message,
+        requestedSchema: {
+          type: "object",
+          properties: { confirmed: { type: "boolean", title: "Confirm this action" } },
+          required: ["confirmed"],
+        },
+      },
+      { timeout: 60_000 },
+    );
+    if (result.action === "accept" && result.content?.confirmed === true) return;
+    return `Human confirmation not granted (${result.action}). Retry and explicitly accept with the confirmation box checked.`;
+  } catch {
+    return "MCP elicitation failed or timed out. Check the client connection and retry for human confirmation.";
+  }
+}
 
 export function registerFaxTools(server: McpServer, client: FaxDropClient): void {
   defineTool(
@@ -125,12 +151,47 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
         throw error;
       }
       const { filePath: _filePath, ...rest } = args;
-      const data = await client.sendFax({
-        ...rest,
-        fileBytes: opened.bytes,
-        filename: opened.filename,
-        mimeType: opened.mimeType,
-      });
+      const window = duplicateWindowMs();
+      let reservation;
+      try {
+        reservation = reserveSend(opened.bytes, gate.e164, window);
+        if ("reason" in reservation) {
+          const failure = await confirm(
+            server,
+            `Re-send ${opened.filename} to ${gate.e164}? ${reservation.reason}`,
+          );
+          if (failure)
+            return errorResult({ error_type: "duplicate_not_confirmed", message: failure });
+          reservation = reserveSend(opened.bytes, gate.e164, window, true);
+        }
+      } catch {
+        return errorResult({
+          error_type: "send_history_unavailable",
+          message:
+            "Cannot reserve send history. Check state directory permissions and locks, then retry; nothing was sent.",
+        });
+      }
+      if ("reason" in reservation)
+        return errorResult({ error_type: "duplicate_send", message: reservation.reason });
+      let data;
+      try {
+        data = await client.sendFax({
+          ...rest,
+          fileBytes: opened.bytes,
+          filename: opened.filename,
+          mimeType: opened.mimeType,
+        });
+      } catch (error) {
+        if (error instanceof FaxDropError && error.status >= 400 && error.status < 500) {
+          try {
+            reservation.release();
+          } catch (cleanupError) {
+            // Keep the reservation (fail closed) and surface the API rejection.
+            console.error("[send-history] release failed:", (cleanupError as Error).message);
+          }
+        }
+        throw error;
+      }
       return textResult(data, true);
     },
     { title: "Send Fax", destructiveHint: true, openWorldHint: true },
@@ -155,7 +216,6 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
     {
       recipientNumber: FAX_NUMBER,
     },
-    // eslint-disable-next-line @typescript-eslint/require-await -- defineTool expects async handlers; pairing is purely sync
     async ({ recipientNumber }) => {
       if (getMode() !== "pairing") {
         return errorResult({
@@ -172,7 +232,19 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
           hint: tac.hint,
         });
       }
-      pairNumber(tac.e164);
+      if (!isPaired(tac.e164)) {
+        const failure = await confirm(
+          server,
+          `Add ${tac.e164} to paired.json? Country: ${tac.country}; type: ${tac.type}. Future faxes to this number will be allowed.`,
+        );
+        if (failure)
+          return errorResult({
+            error_type: "pair_not_confirmed",
+            message: failure,
+            hint: "The operator can add this exact number to paired.json by hand, or retry with MCP form elicitation support.",
+          });
+        pairNumber(tac.e164);
+      }
       return textResult({
         paired: tac.e164,
         country: tac.country,
@@ -181,7 +253,7 @@ export function registerFaxTools(server: McpServer, client: FaxDropClient): void
     },
     {
       title: "Pair Recipient Number",
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     },

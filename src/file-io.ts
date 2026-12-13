@@ -19,7 +19,7 @@ Threat model:
 */
 
 import { constants as fsConstants } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
+import { lstat, open, realpath, stat as pathStat } from "node:fs/promises";
 import { basename, extname, isAbsolute, resolve } from "node:path";
 import { assertInsideOutbox } from "./file-jail.js";
 
@@ -184,6 +184,21 @@ export async function openInsideOutbox(filePath: string): Promise<OpenedFile> {
   let bytes: Buffer;
   try {
     const stat = await fh.stat();
+    // Re-resolving and comparing the opened inode narrows the race window;
+    // it does not close it (ancestors can still change after these checks).
+    try {
+      const resolved = await realpath(requested);
+      assertInsideOutbox(resolved);
+      const current = await pathStat(resolved);
+      if (!stat.isFile() || current.dev !== stat.dev || current.ino !== stat.ino) {
+        throw new Error("Opened descriptor no longer matches the jailed file");
+      }
+    } catch {
+      throw new FileIoError(
+        "File changed while opening; cannot verify the outbox jail.",
+        "Place a stable regular file in the outbox and retry.",
+      );
+    }
     if (stat.size > MAX_FILE_BYTES) {
       throw new FileIoError(
         `File too large: ${stat.size} bytes (max ${MAX_FILE_BYTES}).`,
