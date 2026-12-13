@@ -38,7 +38,7 @@ If the maintainer is confirmed unable to continue, anyone can:
 
 - [ ] Run the full test suite locally: `npm ci && npm test` — must pass on Node 24 and 26
 - [ ] Run `npm run build` and confirm the build succeeds with no warnings
-- [ ] Make sure release-please is enabled in the fork (config and manifest files present, workflow permissions allow it to open PRs); it bumps the version and updates `CHANGELOG.md`. Never run `npm version` with tag creation and never push a `v*` tag by hand; to force a number, add a `Release-As: X.Y.Z` footer to a commit
+- [ ] Make sure release-please is enabled in the fork: config and manifest files present, and a GitHub App of your own installed on the fork, with its credentials stored as the `RELEASE_PLEASE_CLIENT_ID` and `RELEASE_PLEASE_APP_PRIVATE_KEY` secrets (the workflow in `.github/workflows/release-please.yml` uses them to open the release PR; the original repository's credentials are not transferable). It bumps the version and updates `CHANGELOG.md`. Never run `npm version` with tag creation and never push a `v*` tag by hand; to force a number, add a `Release-As: X.Y.Z` footer to a commit
 - [ ] Merge the release PR opened by release-please; it creates the `vX.Y.Z` tag
 - [ ] Confirm the `Release & npm publish` workflow ran green and uploaded **all three** assets to the GitHub Release: `dist/index.js`, `dist/index.js.sigstore`, `dist/index.js.intoto.jsonl`
 - [ ] Verify npm provenance: `npm view <fork-package>@<version> dist.attestations` returns a non-empty array
