@@ -193,7 +193,7 @@ export function validateTypeAndCountry(input: string): GateResult {
 
 // --- paired.json storage (mode 0o600) ---
 
-function getStateDirectory(): string {
+export function getStateDirectory(): string {
   const directory = process.env.FAXDROP_MCP_STATE_DIR || join(homedir(), ".faxdrop-mcp");
   if (!isAbsolute(directory)) {
     throw new Error(`FAXDROP_MCP_STATE_DIR must be an absolute path; got: ${directory}`);
@@ -274,7 +274,7 @@ so multiple contending processes don't synchronise on the same wake
 tick. Stale locks older than `staleMs` are reclaimed (covers a process
 that crashed mid-write without releasing).
 */
-function acquireLock(lockPath: string, timeoutMs = 3000, staleMs = 30_000): number {
+export function acquireLock(lockPath: string, timeoutMs = 3000, staleMs = 30_000): number {
   const start = Date.now();
   for (;;) {
     try {
@@ -310,7 +310,7 @@ function acquireLock(lockPath: string, timeoutMs = 3000, staleMs = 30_000): numb
   }
 }
 
-function releaseLock(lockPath: string, fd: number): void {
+export function releaseLock(lockPath: string, fd: number): void {
   try {
     closeSync(fd);
   } catch {

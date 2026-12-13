@@ -52,9 +52,10 @@ client that can launch a stdio child process can use this server.
    | `FAXDROP_MCP_ALLOWED_COUNTRIES` | `US,CA,PR,GU,VI,AS,MP` (US/CA + US territories) | Add ISO-3166-1 alpha-2 codes only after the user confirms each |
    | `FAXDROP_MCP_ALLOWED_TYPES` | `FIXED_LINE,FIXED_LINE_OR_MOBILE,VOIP,TOLL_FREE` | Tighten if the user wants to refuse VoIP |
    | `FAXDROP_MCP_WORK_DIR` | `~/FaxOutbox/` (auto-created `0o700`) | Override to point at the actual outbox the user keeps faxes in |
+   | `FAXDROP_MCP_DUPLICATE_WINDOW_MINUTES` | `60` | Duplicate file bytes + recipient require MCP form elicitation within this window; `0` disables, invalid values warn and default to 60 |
    | `FAXDROP_MCP_STATE_DIR` | `~/.faxdrop-mcp/` (`0o700`) | Override only if the user wants per-project state |
    | `FAXDROP_MCP_DRY_RUN` | unset | Set to `true` to validate prompts without sending — useful for first-run smoke tests |
-   | `FAXDROP_MCP_AUDIT_LOG` | unset | Set to an absolute path to record a redacted JSONL audit trail (`0o600`) |
+   | `FAXDROP_MCP_AUDIT_LOG` | unset | Set to an absolute path to record a redacted JSONL audit trail (`0o600`); writes are blocked if the pre-call intent cannot be logged, while post-call outcomes are best-effort |
    | `MCP_TRUSTED_CIDRS` | unset | Only when the user runs a local proxy that answers DNS with its own addresses (Surge enhanced mode: `198.18.0.0/15`) and confirms they trust it. Prefer a single IP. Refused at startup when malformed, more than 131,072 addresses in all, or touching loopback / link-local / `0.0.0.0/8` / an IPv6 range carrying an IPv4 |
    | `FAXDROP_API_BASE_URL` | unset (uses FaxDrop production API) | Advanced — override only for testing against a local proxy or alternate endpoint. Must be an absolute HTTPS URL. Leave unset in normal use. |
 
@@ -97,3 +98,9 @@ catalog response, confirming the API key is valid.
 
 Full README: <https://github.com/klodr/faxdrop-mcp#readme>
 Security policy: <https://github.com/klodr/faxdrop-mcp/blob/main/.github/SECURITY.md>
+
+Pairing and duplicate overrides require a client with MCP form elicitation:
+only human `accept` with a true confirmation checkbox succeeds. Otherwise the
+action is blocked; pairing can be done by editing `paired.json` manually.
+The state directory also holds `send-history.json` (SHA-256, recipient and
+timestamp only, owner-only permissions); inspect/repair it if unreadable.
