@@ -16,7 +16,8 @@ interruption (≤1 week) if I become unavailable.
 - **Build & release pipeline** is fully automated in
   [`.github/workflows/release.yml`](../.github/workflows/release.yml) and
   documented in [`CHANGELOG.md`](../CHANGELOG.md). A fork can reproduce
-  releases by configuring `NPM_TOKEN` and the release-please setup
+  releases by registering the fork's `release.yml` workflow as an npm trusted publisher
+  (OIDC, no `NPM_TOKEN`) and setting up release-please
   (`release-please-config.json`, `.release-please-manifest.json`), then
   merging the release PR that release-please opens.
 - **No proprietary infrastructure**: all third-party integrations
@@ -31,14 +32,14 @@ If the maintainer is confirmed unable to continue, anyone can:
 2. Continue issue triage, PR review, and merges in the fork.
 3. Publish releases under their own npm scope (e.g.
    `@yourname/faxdrop-mcp`) following the documented release flow —
-   this typically takes minutes once `NPM_TOKEN` is set.
+   this typically takes minutes once the fork's workflow is registered as an npm trusted publisher.
 4. Update downstream MCP client configs to point at the fork's package.
 
 ### Takeover checklist for the first release
 
 - [ ] Run the full test suite locally: `npm ci && npm test` — must pass on Node 24 and 26
 - [ ] Run `npm run build` and confirm the build succeeds with no warnings
-- [ ] Make sure release-please is enabled in the fork: config and manifest files present, and a GitHub App of your own installed on the fork, with its credentials stored as the `RELEASE_PLEASE_CLIENT_ID` and `RELEASE_PLEASE_APP_PRIVATE_KEY` secrets (the workflow in `.github/workflows/release-please.yml` uses them to open the release PR; the original repository's credentials are not transferable). It bumps the version and updates `CHANGELOG.md`. Never run `npm version` with tag creation and never push a `v*` tag by hand; to force a number, add a `Release-As: X.Y.Z` footer to a commit
+- [ ] Make sure release-please is enabled in the fork: config and manifest files present, and a GitHub App of your own installed on the fork with Contents, Issues and Pull requests set to Read and write, and its credentials stored as the `RELEASE_PLEASE_CLIENT_ID` and `RELEASE_PLEASE_APP_PRIVATE_KEY` secrets (the workflow in `.github/workflows/release-please.yml` uses them to open the release PR; the original repository's credentials are not transferable). It bumps the version and updates `CHANGELOG.md`. Never run `npm version` with tag creation and never push a `v*` tag by hand; to force a number, add a `Release-As: X.Y.Z` footer to a commit
 - [ ] Merge the release PR opened by release-please; it creates the `vX.Y.Z` tag
 - [ ] Confirm the `Release & npm publish` workflow ran green and uploaded **all three** assets to the GitHub Release: `dist/index.js`, `dist/index.js.sigstore`, `dist/index.js.intoto.jsonl`
 - [ ] Verify npm provenance: `npm view <fork-package>@<version> dist.attestations` returns a non-empty array
