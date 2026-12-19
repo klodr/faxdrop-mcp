@@ -57,9 +57,9 @@
   },
   "packageManager": "npm@11.20.0",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "ipaddr.js": "^2.3.0",
-    "libphonenumber-js": "^1.13.17",
+    "libphonenumber-js": "^1.13.19",
     "zod": "^4.4.2"
   },
   "devDependencies": {
@@ -75,11 +75,11 @@
     "eslint-plugin-jsonc": "^3.4.2",
     "eslint-plugin-promise": "^7.3.0",
     "eslint-plugin-unicorn": "^80.0.0",
-    "fast-check": "^4.11.0",
+    "fast-check": "^4.11.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "lockfile-lint": "^5.1.1",
-    "markdownlint-cli2": "^0.24.2",
+    "markdownlint-cli2": "^0.25.0",
     "prettier": "^3.10.3",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
