@@ -17,6 +17,14 @@ the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
+## [7.0.3](https://github.com/klodr/faxdrop-mcp/compare/v7.0.2...v7.0.3) (2026-12-22)
+
+
+### Changed
+
+* bump the github-actions group with 4 updates ([#357](https://github.com/klodr/faxdrop-mcp/issues/357)) ([ab1591e](https://github.com/klodr/faxdrop-mcp/commit/ab1591e1ca934e3122385d19fef0ef2c4b63b77a))
+* **deps:** update lockfile to latest minor and patch versions ([#358](https://github.com/klodr/faxdrop-mcp/issues/358)) ([df706f6](https://github.com/klodr/faxdrop-mcp/commit/df706f65519cd76654046655a18213a7d9994931))
+
 ## [7.0.2](https://github.com/klodr/faxdrop-mcp/compare/v7.0.1...v7.0.2) (2026-12-19)
 
 
