@@ -32,8 +32,8 @@ const randomNeutralKey = fc
   );
 
 describe("Fuzz: redactSensitive (allowlist: FaxDrop response fields only)", () => {
-  it("never leaks any value stored under a sensitive key, at any depth", () => {
-    fc.assert(
+  it("never leaks any value stored under a sensitive key, at any depth", async () => {
+    await fc.assert(
       fc.property(
         fc.letrec((tie) => ({
           value: fc.oneof(
@@ -82,8 +82,8 @@ describe("Fuzz: redactSensitive (allowlist: FaxDrop response fields only)", () =
     );
   });
 
-  it("preserves the FaxDrop response (AUDIT_SAFE) keys verbatim at the top level", () => {
-    fc.assert(
+  it("preserves the FaxDrop response (AUDIT_SAFE) keys verbatim at the top level", async () => {
+    await fc.assert(
       fc.property(
         fc.dictionary(
           fc.constantFrom(...AUDIT_SAFE_KEYS),
@@ -102,8 +102,8 @@ describe("Fuzz: redactSensitive (allowlist: FaxDrop response fields only)", () =
     );
   });
 
-  it("elides any non-sensitive, non-safe string with an [ELIDED:N chars] marker", () => {
-    fc.assert(
+  it("elides any non-sensitive, non-safe string with an [ELIDED:N chars] marker", async () => {
+    await fc.assert(
       fc.property(randomNeutralKey, fc.string({ minLength: 0, maxLength: 100 }), (key, val) => {
         const out = redactSensitive({ [key]: val }) as Record<string, unknown>;
         return out[key] === `[ELIDED:${val.length} chars]`;
@@ -112,8 +112,8 @@ describe("Fuzz: redactSensitive (allowlist: FaxDrop response fields only)", () =
     );
   });
 
-  it("leaves primitives and null unchanged", () => {
-    fc.assert(
+  it("leaves primitives and null unchanged", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.string(),
@@ -137,8 +137,8 @@ describe("Fuzz: FaxDropError serialisation", () => {
     .string({ minLength: 1, maxLength: 50 })
     .filter((m) => !m.includes(SENTINEL));
 
-  it("toString never leaks the response body", () => {
-    fc.assert(
+  it("toString never leaks the response body", async () => {
+    await fc.assert(
       fc.property(
         safeMessage,
         fc.integer({ min: 100, max: 599 }),
@@ -154,8 +154,8 @@ describe("Fuzz: FaxDropError serialisation", () => {
     );
   });
 
-  it("toJSON never leaks the response body", () => {
-    fc.assert(
+  it("toJSON never leaks the response body", async () => {
+    await fc.assert(
       fc.property(
         safeMessage,
         fc.integer({ min: 100, max: 599 }),
