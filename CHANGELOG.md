@@ -17,6 +17,15 @@ the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
+## [7.0.4](https://github.com/klodr/faxdrop-mcp/compare/v7.0.3...v7.0.4) (2026-12-29)
+
+
+### Changed
+
+* bump the github-actions group with 2 updates ([#363](https://github.com/klodr/faxdrop-mcp/issues/363)) ([b21f714](https://github.com/klodr/faxdrop-mcp/commit/b21f714bd377aff49810d3565e27845dc311e670))
+* **deps:** bump eslint-plugin-unicorn to 81.0.2 ([5436a0f](https://github.com/klodr/faxdrop-mcp/commit/5436a0f47c7a32b8c09fd642a59fd1bf5b1cd11a))
+* **deps:** bump fast-check to 5.0.1 ([97253d5](https://github.com/klodr/faxdrop-mcp/commit/97253d515ad36c880b4f8147868633676cea2378))
+
 ## [7.0.3](https://github.com/klodr/faxdrop-mcp/compare/v7.0.2...v7.0.3) (2026-12-22)
 
 
