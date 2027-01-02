@@ -17,6 +17,13 @@ the reduced structured output of 5.1.8), which gives 6.0.0 for the current
 state. The versions published before (0.1.4 to 0.12.6, 1.0.0, 1.0.1) stay on
 npm unchanged.
 
+## [7.0.6](https://github.com/klodr/faxdrop-mcp/compare/v7.0.5...v7.0.6) (2027-01-02)
+
+
+### Changed
+
+* **deps:** bump eslint-config-prettier to 10.3.0 ([#368](https://github.com/klodr/faxdrop-mcp/issues/368)) ([a65de1b](https://github.com/klodr/faxdrop-mcp/commit/a65de1b37bb5c6aacb88cf947fc14d51512d5934))
+
 ## [7.0.5](https://github.com/klodr/faxdrop-mcp/compare/v7.0.4...v7.0.5) (2026-12-31)
 
 
